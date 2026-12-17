@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import ForeignKey, String, Boolean, Integer, Enum, DateTime
-
+from typing import Optional
 from app.db import Base, utcnow
 
 
@@ -15,7 +15,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(256))
     role: Mapped[str] = mapped_column(String(20), default="student")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     email_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -66,7 +66,7 @@ class Source(Base):
     base_url: Mapped[str] = mapped_column(String(500), unique=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
     network_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    policy_status: Mapped[str] = mapped_column(String(40), default="needs_review")
+    policy_status: Mapped[str] = mapped_column(String(40), default="pending")
     interval_seconds: Mapped[int] = mapped_column(default=3600)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

@@ -10,7 +10,7 @@ from app.crawlers.network_policy import FetchPolicy, SafeHttpFetcher, SourceNotA
 
 
 def source(*, approved=True, enabled=True):
-    return SimpleNamespace(is_demo=False, policy_status="approved" if approved else "pending", network_enabled=enabled)
+    return SimpleNamespace(is_demo=False, policy_status="allowed" if approved else "pending", network_enabled=enabled)
 
 
 def policy():
