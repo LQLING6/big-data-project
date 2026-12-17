@@ -33,6 +33,23 @@ class EvidenceRef(BaseModel):
         return value
 
 
+class MissingFieldState(BaseModel):
+    """Reason an optional field is absent without guessing its value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["explicit_unlimited", "not_published", "extraction_failed"]
+    evidence: EvidenceRef | None = None
+
+    @model_validator(mode="after")
+    def validate_evidence(self) -> "MissingFieldState":
+        if self.status in {"explicit_unlimited", "not_published"} and self.evidence is None:
+            raise ValueError("原文明确不限或未公布时，必须保留原文证据")
+        if self.status == "extraction_failed" and self.evidence is not None:
+            raise ValueError("提取失败不能附会为已提取的证据")
+        return self
+
+
 class DeadlineInput(BaseModel):
     """One deadline item; precision and values cannot contradict each other."""
 
@@ -42,6 +59,7 @@ class DeadlineInput(BaseModel):
     precision: Literal["datetime", "date", "unknown"]
     at: datetime | None = None
     on_date: date | None = None
+    unknown_reason: Literal["not_published", "extraction_failed"] | None = None
     evidence: EvidenceRef
 
     @field_validator("at")
@@ -61,6 +79,11 @@ class DeadlineInput(BaseModel):
                 raise ValueError("date 精度必须且只能提供 on_date")
         elif self.at is not None or self.on_date is not None:
             raise ValueError("unknown 精度不能附带推测日期")
+        if self.precision == "unknown":
+            if self.unknown_reason is None:
+                self.unknown_reason = "not_published"
+        elif self.unknown_reason is not None:
+            raise ValueError("已知精度的截止项不能设置 unknown_reason")
         return self
 
 
@@ -86,6 +109,7 @@ class NormalizedNotice(BaseModel):
     grade_min: int | None = Field(default=None, ge=1, le=8)
     grade_max: int | None = Field(default=None, ge=1, le=8)
     deadlines: list[DeadlineInput] = Field(min_length=1, max_length=10)
+    field_states: dict[str, MissingFieldState] = Field(default_factory=dict, max_length=8)
     entry_url: str | None = None
     event_date: date | None = None
     tags: list[str] = Field(default_factory=list, max_length=30)
@@ -113,10 +137,30 @@ class NormalizedNotice(BaseModel):
             raise ValueError("列表项不能超过80个字符")
         return list(dict.fromkeys(cleaned))
 
+    @field_validator("field_states")
+    @classmethod
+    def validate_field_state_keys(cls, states: dict[str, MissingFieldState]) -> dict[str, MissingFieldState]:
+        allowed = {"school_scope", "allowed_levels", "allowed_majors", "grade_range", "entry_url", "event_date"}
+        invalid = sorted(set(states) - allowed)
+        if invalid:
+            raise ValueError(f"field_states 包含未知字段：{', '.join(invalid)}")
+        return states
+
     @model_validator(mode="after")
     def validate_grade_range(self) -> "NormalizedNotice":
         if self.grade_min is not None and self.grade_max is not None and self.grade_min > self.grade_max:
             raise ValueError("grade_min 不能大于 grade_max")
+        empty = {
+            "school_scope": self.school_scope is None,
+            "allowed_levels": not self.allowed_levels,
+            "allowed_majors": not self.allowed_majors,
+            "grade_range": self.grade_min is None and self.grade_max is None,
+            "entry_url": self.entry_url is None,
+            "event_date": self.event_date is None,
+        }
+        for field in self.field_states:
+            if not empty[field]:
+                raise ValueError(f"{field} 已有值，不能标记为缺失状态")
         return self
 
 
