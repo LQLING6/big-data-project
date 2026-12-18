@@ -142,6 +142,14 @@ missing_formal_sample_count: 88
 
 ## 6. 自动化验证
 
+一键离线验证整条 C 部分流程：
+
+```powershell
+python ..\scripts\verify_c_part.py
+```
+
+脚本使用临时 SQLite 数据库，串联来源台账、待审演示通知、管理员批准发布、公开接口和 C5 试评，预期输出 `passed: true`、`network_requests: 0`，退出后自动清理临时数据库。
+
 本次实际验证结果见 [C 部分本地验证记录](evidence/2026-12-18-c-part-validation.md)。
 
 后端测试：

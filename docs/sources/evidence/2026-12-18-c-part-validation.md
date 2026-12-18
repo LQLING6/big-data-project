@@ -110,7 +110,25 @@ overall: 70/70 synthetic reference facts matched
 
 说明：该结果仅用于验证指标计算和字段映射流程，不是 100 条真实通知的正式评估；正式评估门槛 95% 准确率和 90% 召回率保持不变。
 
-## 5. 截图建议
+## 5. 一键离线流程验证
+
+执行：
+
+```powershell
+python scripts/verify_c_part.py
+```
+
+结果：
+
+```text
+passed: true
+network_requests: 0
+temporary_database: true
+```
+
+脚本实际检查了来源无获准状态、三个时间节点入库、待审记录隐藏、学生权限拦截、管理员批准发布、公开版本与证据，以及 C5 试评不得标记为正式通过。
+
+## 6. 截图建议
 
 正式提交报告或演示时建议保存：
 
