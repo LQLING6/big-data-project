@@ -12,7 +12,7 @@ from app.config import settings
 def main():
     parser = argparse.ArgumentParser(description="CampusComp starter tools")
     parser.add_argument(
-        "command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker", "review-notice"],
+        "command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker", "review-notice", "source-readiness"],
     )
     parser.add_argument("notice_file", nargs="?", type=Path, help="review-notice 接收的公告 JSON 文件")
     args = parser.parse_args()
@@ -26,6 +26,13 @@ def main():
         except (OSError, ValueError) as error:
             parser.error(str(error))
         print(json.dumps(notice, ensure_ascii=False, indent=2))
+        return
+    if args.command == "source-readiness":
+        if args.notice_file is not None:
+            parser.error("source-readiness 不接收公告文件")
+        from app.crawlers.source_run import source_readiness_report
+        registry = Path(__file__).resolve().parents[2] / "docs" / "sources" / "registry.csv"
+        print(json.dumps(source_readiness_report(registry), ensure_ascii=False, indent=2))
         return
     if args.notice_file is not None:
         parser.error("只有 review-notice 接收公告文件")
