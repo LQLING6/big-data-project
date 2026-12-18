@@ -12,9 +12,11 @@ from app.config import settings
 def main():
     parser = argparse.ArgumentParser(description="CampusComp starter tools")
     parser.add_argument(
-        "command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker", "review-notice", "source-readiness"],
+        "command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker", "review-notice", "source-readiness", "evaluate-extraction"],
     )
     parser.add_argument("notice_file", nargs="?", type=Path, help="review-notice 接收的公告 JSON 文件")
+    parser.add_argument("--dataset", type=Path, help="evaluate-extraction 使用的数据集 JSON")
+    parser.add_argument("--output", type=Path, help="评估报告可选输出文件")
     args = parser.parse_args()
     if args.command == "review-notice":
         if args.notice_file is None:
@@ -34,6 +36,20 @@ def main():
         registry = Path(__file__).resolve().parents[2] / "docs" / "sources" / "registry.csv"
         print(json.dumps(source_readiness_report(registry), ensure_ascii=False, indent=2))
         return
+    if args.command == "evaluate-extraction":
+        if args.notice_file is not None:
+            parser.error("evaluate-extraction 请使用 --dataset 指定数据集")
+        if args.dataset is None:
+            parser.error("evaluate-extraction 需要提供 --dataset 数据集 JSON")
+        from app.services.extraction_evaluation import evaluate_extraction_file
+        report = evaluate_extraction_file(args.dataset)
+        text = json.dumps(report, ensure_ascii=False, indent=2)
+        if args.output is not None:
+            args.output.write_text(text + "\n", encoding="utf-8")
+        print(text)
+        return
+    if args.dataset is not None or args.output is not None:
+        parser.error("只有 evaluate-extraction 接收 --dataset 或 --output")
     if args.notice_file is not None:
         parser.error("只有 review-notice 接收公告文件")
     if args.command in {"migrate", "init-demo"}:
