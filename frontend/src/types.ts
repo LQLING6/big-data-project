@@ -12,7 +12,29 @@ export interface DeadlineFields {
 export interface SourceEvidence {
   quote: string
   origin: string
+  source_url?: string
+  captured_at?: string
+  parser_version?: string
+  version?: string
+  status?: string
   previous?: DeadlineFields
+  previous_evidence?: SourceEvidence | null
+  value?: unknown
+  evidence?: SourceEvidence | null
+  [key: string]: unknown
+}
+export interface CompetitionEvidence extends SourceEvidence {
+  fields?: Record<string, SourceEvidence>
+  deadlines?: Record<string, SourceEvidence>
+  deadline?: SourceEvidence | null
+  missing_fields?: Record<string, SourceEvidence>
+  scope?: Record<string, unknown>
+  entry_url?: string | null
+  event_date?: SourceEvidence
+  schema_version?: string
+  parser_version?: string
+  input_notice_version?: number
+  content_hash?: string
 }
 export interface CalendarEntry extends DeadlineFields {
   id: number
@@ -38,7 +60,7 @@ export interface Competition {
   allowed_levels: string[]; allowed_school: string | null; grade_min: number | null
   grade_max: number | null; deadline_at: string | null; deadline_date: string | null
   deadline_precision: string; deadline_kind: string; event_date: string | null
-  source_url: string; evidence: Record<string, SourceEvidence>
+  source_url: string; evidence: CompetitionEvidence
   status: string; review_status: string; version: number; is_demo: boolean
   calendar_entries?: CalendarEntry[]
 }

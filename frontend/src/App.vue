@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { request, sessionToken } from './api'
 import CompetitionCard from './components/CompetitionCard.vue'
 import CompetitionTimeline from './components/CompetitionTimeline.vue'
+import EvidencePanel from './components/EvidencePanel.vue'
 import { matchesDeadline, type DeadlineFilter } from './deadlines'
 import CalendarView from './views/CalendarView.vue'
 import ProfileView from './views/ProfileView.vue'
@@ -372,9 +373,7 @@ onUnmounted(() => {
           @publish="publishSchedule"
         />
         <h3>来源证据</h3>
-        <template v-for="(evidence, key) in selected.evidence" :key="key">
-          <div v-if="key !== 'deadline'" class="evidence-block"><blockquote>{{ evidence.quote }}</blockquote></div>
-        </template>
+        <EvidencePanel :evidence="selected.evidence" :source-url="selected.source_url" />
         <p class="source-url">{{ selected.is_demo ? '演示占位地址（非报名入口）' : '来源地址' }}<br /><code v-if="selected.is_demo">{{ selected.source_url }}</code><a v-else :href="selected.source_url" target="_blank" rel="noopener noreferrer">查看原始通知 ↗</a></p>
         <p v-if="selectedSubscription" class="subscription-feedback" role="status">{{ subscriptionMessage || `已订阅。已保存提前量 ${selectedSubscription.lead_hours} 小时。` }}</p>
         <form v-if="user && selected.status === 'open' && (canSubscribe || schoolDeadlines.length)" class="subscription-form" @submit.prevent="subscribe(selected)">

@@ -29,9 +29,11 @@ C 部分专项测试：
 ```text
 vue-tsc --noEmit
 vite build
-29 modules transformed
+32 modules transformed
 built successfully
 ```
+
+公开赛事详情新增结构化证据组件，按字段证据、时间节点、缺失状态和兼容旧证据四类展示原文引用与来源链接；该组件已通过 TypeScript 类型检查和 Vite 构建。
 
 ## 2. 来源就绪度
 

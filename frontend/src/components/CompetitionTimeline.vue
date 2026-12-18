@@ -38,7 +38,7 @@ const timeline = computed<TimelineItem[]>(() => {
     key: 'organizer', id: null, kind: 'organizer_registration', label: '主办方报名截止', scope: '以主办方公告为准',
     deadline_precision: event.deadline_precision, deadline_at: event.deadline_at,
     deadline_date: event.deadline_date, source_url: event.source_url,
-    evidence: event.evidence.deadline, previous: event.evidence.deadline?.previous, editable: true,
+    evidence: event.evidence.deadline ?? undefined, previous: event.evidence.deadline?.previous, editable: true,
   }
   const entries = event.calendar_entries ?? []
   const secondary: TimelineItem[] = entries.map(entry => ({
