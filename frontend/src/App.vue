@@ -6,6 +6,7 @@ import CompetitionTimeline from './components/CompetitionTimeline.vue'
 import { matchesDeadline, type DeadlineFilter } from './deadlines'
 import CalendarView from './views/CalendarView.vue'
 import ProfileView from './views/ProfileView.vue'
+import ReviewView from './views/ReviewView.vue'
 import type { CalendarKind } from './calendar'
 import type { Competition, DeadlineChange, DeadlineFields, Notification, Profile, Recommendation, Source, Subscription, User } from './types'
 
@@ -51,7 +52,10 @@ const navItems = computed(() => [
   { key: 'saved', icon: '▧', title: '我的订阅' },
   { key: 'notifications', icon: '◷', title: '通知中心' },
   { key: 'profile', icon: '◉', title: '我的画像' },
-  ...(user.value?.role === 'admin' ? [{ key: 'admin', icon: '▤', title: '来源与运行' }] : []),
+  ...(user.value?.role === 'admin' ? [
+    { key: 'admin', icon: '▤', title: '来源与运行' },
+    { key: 'reviews', icon: '✓', title: '通知审核' },
+  ] : []),
 ])
 const categories = computed(() => ['全部', ...new Set(competitions.value.map(item => item.category))])
 const visible = computed(() => {
@@ -144,7 +148,7 @@ async function refreshPublic() {
 async function signIn(username: string, password: string) {
   const result = await request<{ access_token: string; user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
   sessionToken.set(result.access_token); user.value = result.user
-  if (view.value === 'admin' && user.value.role !== 'admin') view.value = 'discover'
+  if ((view.value === 'admin' || view.value === 'reviews') && user.value.role !== 'admin') view.value = 'discover'
   await refreshPrivate()
   loginOpen.value = false
   if (selected.value) void nextTick(() => leadInput.value?.focus())
@@ -160,7 +164,7 @@ async function logout() {
     finally {
       sessionToken.clear(); user.value = null; profile.value = null; subscriptions.value = []
       notifications.value = []; recommendations.value = []; sources.value = []; status.value = {}
-      if (view.value === 'admin') view.value = 'calendar'
+      if (view.value === 'admin' || view.value === 'reviews') view.value = 'calendar'
     }
   })
 }
@@ -228,6 +232,12 @@ function publishSchedule(milestoneId: number | null, change: DeadlineChange) {
 
 function refreshCalendar() {
   perform(async () => { await Promise.all([refreshPublic(), refreshPrivate()]) })
+}
+function refreshAfterReview() {
+  perform(async () => {
+    await Promise.all([refreshPublic(), refreshPrivate()])
+    showToast('审核发布结果已同步到公开赛事')
+  })
 }
 onMounted(async () => {
   deadlineTimer = setInterval(() => { now.value = Date.now() }, 60_000)
@@ -326,6 +336,8 @@ onUnmounted(() => {
         <template v-else-if="view === 'notifications'"><div class="section-heading"><div><span class="eyebrow">STAY IN THE LOOP</span><h1>通知中心</h1><p>这里的“已记录”表示站内消息已保存，不表示邮件已送达。</p></div><button class="button button-outline" :disabled="busy" @click="perform(refreshPrivate)">刷新</button></div><div v-if="!notifications.length" class="empty-panel">暂无通知。订阅确认和后续提醒会保存在这里。</div><article v-for="item in notifications" :key="item.id" :class="['panel', 'notification-row', { unread: !item.read }]"><div class="notification-symbol">{{ item.kind === 'change' ? '↻' : '◷' }}</div><div><h3>{{ item.title }} <span>{{ item.read ? '已读' : '未读' }}</span></h3><p>{{ item.body }}</p><small>站内已记录 · {{ new Date(item.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) }}</small></div><button v-if="!item.read" class="text-button" :disabled="busy" @click="readNote(item.id)">标为已读</button></article></template>
 
         <ProfileView v-else-if="view === 'profile' && profile" :key="`${user?.id}-${profile.version}`" :profile="profile" :saving="busy" @save="saveProfile" />
+
+        <ReviewView v-else-if="view === 'reviews' && user?.role === 'admin'" @changed="refreshAfterReview" />
 
         <template v-else-if="view === 'admin' && user?.role === 'admin'"><div class="section-heading"><div><span class="eyebrow">SOURCE & OPERATIONS</span><h1>来源与运行</h1><p>真实网络采集默认关闭；合成数据仅从本地文件导入。</p></div></div><div class="admin-actions"><button class="button button-primary" :disabled="busy" @click="adminAction('import-fixtures')">重新导入演示通知</button><button class="button button-outline" :disabled="busy" @click="adminAction('run-cycle')">处理到期提醒</button><button v-if="demoMode" class="button button-outline" :disabled="busy" @click="adminAction('demo-trigger')">提前处理一条演示提醒</button></div><div class="panel source-panel" v-for="source in sources" :key="source.id"><span class="source-state">{{ source.network_enabled ? '网络已启用' : '网络采集关闭' }}</span><h3>{{ source.name }}</h3><p>{{ source.base_url }}</p><small>策略：{{ source.policy_status }} · 调度间隔：{{ source.interval_seconds }}秒</small></div><div class="panel system-status"><h3>运行状态</h3><dl><template v-for="(value, key) in status" :key="key"><dt>{{ key }}</dt><dd>{{ value }}</dd></template></dl></div><div class="info-banner">演示流程：学生账号订阅 → 管理员提前处理一条演示提醒 → 切回学生账号查看通知。</div></template>
 
