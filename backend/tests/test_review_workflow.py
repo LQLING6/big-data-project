@@ -9,6 +9,7 @@ from app.crawlers.normalized import NormalizedNotice, load_source_samples
 from app.db import utc
 from app.models import AuditLog, Competition, ReminderJob, Source, User
 from app.services.normalized_ingestion import ingest_normalized_notice
+from app.services.review_records import list_review_records
 
 
 SAMPLES = {item.case: item.notice for item in load_source_samples()}
@@ -82,6 +83,33 @@ def ingest_delayed_update(session_factory, source_id: int) -> NormalizedNotice:
         result = ingest_normalized_notice(db, source, delayed)
         assert result.staged_for_review
     return delayed
+
+
+def test_demo_pending_review_fixture_stages_three_deadlines_without_network(session_factory):
+    path = Path(__file__).resolve().parents[2] / "docs" / "sources" / "examples" / "demo-pending-review.json"
+    notice = NormalizedNotice.model_validate_json(path.read_text(encoding="utf-8-sig"))
+    assert notice.sample_type == "real"
+    assert len(notice.deadlines) == 3
+
+    with session_factory.begin() as db:
+        source = Source(
+            name=notice.organizer,
+            base_url="https://demo-official.example",
+            is_demo=False,
+            network_enabled=False,
+            policy_status="pending",
+        )
+        db.add(source)
+        db.flush()
+        result = ingest_normalized_notice(db, source, notice)
+        pending = list_review_records(db, status="pending")
+
+        assert result.competition.review_status == "pending"
+        assert result.competition.deadline_precision == "datetime"
+        assert len(result.calendar_entry_ids) == 2
+        assert len(pending) == 1
+        assert pending[0]["competition_id"] == result.competition.id
+        assert pending[0]["review_kind"] == "new"
 
 
 def test_student_and_anonymous_users_cannot_use_review_endpoints(client, student_headers):

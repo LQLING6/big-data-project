@@ -18,6 +18,14 @@
 - `evidence/2026-11-07-source-audit.md`：本轮来源身份、robots、条款和目标页面核查记录。
 - `evidence/2026-12-02-source-review.md`：创业服务网、机器人大赛和职业规划大赛公开页面核对结果。
 
+## C 部分交付说明
+
+- [C 部分运行手册与演示步骤](c-part-demo-runbook.md)：本地启动、审核后台演示、试评和截图清单；
+- [通知输入规范](notification-schema.md)：C02 字段、精度和缺失状态；
+- [受控来源运行](source-run-control.md)：C03 来源门禁、访问异常和暂停恢复；
+- [真实通知审核与发布](review-workflow.md)：C04 待审、批准、驳回、修正和版本；
+- [字段提取评估](extraction-evaluation.md)：C05 准确率、召回率、正式门槛和试评限制。
+
 ## 人工预审公告
 
 从仓库的 `backend/` 目录运行以下命令。输入使用现有的 C02 通知格式。
