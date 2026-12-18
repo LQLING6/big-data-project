@@ -13,6 +13,7 @@ from app.db import utc, utcnow
 from app.models import AuditLog, CalendarEntry, Competition, Notice, NoticeVersion, Source
 from app.services.ingestion import canonical_url
 from app.services.reminders import replan_competition
+from app.services.review_records import record_review_submission, snapshot_competition
 
 
 ORGANIZER_KIND = "organizer_registration"
@@ -78,6 +79,19 @@ def ingest_normalized_notice(
                 and published_version is not None
                 and published_version.body_hash != digest
             )
+            if notice.sample_type == "real" and (staged or competition.review_status != "approved"):
+                record_review_submission(
+                    db,
+                    source_id=source.id,
+                    competition_id=competition.id,
+                    notice_id=notice_row.id,
+                    notice_version_id=version.id,
+                    external_key=notice.external_key,
+                    content_hash=digest,
+                    payload=notice.model_dump(mode="json"),
+                    published_snapshot=snapshot_competition(competition),
+                    reason="已发布赛事的真实更新等待人工核验" if staged else "真实通知等待人工核验",
+                )
             return NormalizedIngestionResult(
                 competition=competition,
                 changed=False,
@@ -133,6 +147,18 @@ def ingest_normalized_notice(
                 "reason": "已发布赛事的真实更新等待人工核验",
             },
         ))
+        record_review_submission(
+            db,
+            source_id=source.id,
+            competition_id=competition.id,
+            notice_id=notice_row.id,
+            notice_version_id=version.id,
+            external_key=notice.external_key,
+            content_hash=digest,
+            payload=notice.model_dump(mode="json"),
+            published_snapshot=snapshot_competition(competition),
+            reason="已发布赛事的真实更新等待人工核验",
+        )
         db.flush()
         return NormalizedIngestionResult(
             competition=competition,
@@ -195,6 +221,19 @@ def ingest_normalized_notice(
             "changed": True,
         },
     ))
+    if notice.sample_type == "real":
+        record_review_submission(
+            db,
+            source_id=source.id,
+            competition_id=competition.id,
+            notice_id=notice_row.id,
+            notice_version_id=version.id,
+            external_key=notice.external_key,
+            content_hash=digest,
+            payload=notice.model_dump(mode="json"),
+            published_snapshot=None,
+            reason="真实通知等待人工核验",
+        )
     return NormalizedIngestionResult(
         competition=competition,
         changed=True,
@@ -204,6 +243,103 @@ def ingest_normalized_notice(
         staged_for_review=False,
         content_hash=digest,
     )
+
+
+def ensure_notice_version(
+    db: Session,
+    source: Source,
+    notice: NormalizedNotice,
+    *,
+    competition: Competition | None = None,
+) -> tuple[Notice, NoticeVersion, str]:
+    """Validate a notice and create or reuse its immutable NoticeVersion."""
+
+    url = _validate_source_and_urls(source, notice)
+    _require_unique_deadline_kinds(notice)
+    if competition is not None:
+        if notice.external_key != competition.external_key:
+            raise ValueError("修正通知不能更改赛事标识")
+        _require_compatible_scope(competition, notice)
+    digest = notice_content_hash(notice)
+    notice_row = db.scalar(select(Notice).where(
+        Notice.source_id == source.id,
+        Notice.canonical_url == url,
+    ))
+    if notice_row is None:
+        notice_row = Notice(
+            source_id=source.id,
+            canonical_url=url,
+            title=notice.title,
+            current_hash=digest,
+        )
+        db.add(notice_row)
+        db.flush()
+    else:
+        notice_row.title = notice.title
+        notice_row.current_hash = digest
+        notice_row.fetched_at = utcnow()
+    version = db.scalar(select(NoticeVersion).where(
+        NoticeVersion.notice_id == notice_row.id,
+        NoticeVersion.body_hash == digest,
+    ))
+    if version is None:
+        version = NoticeVersion(notice_id=notice_row.id, body_hash=digest, body=notice.body)
+        db.add(version)
+        db.flush()
+    return notice_row, version, digest
+
+
+def publish_normalized_notice(
+    db: Session,
+    competition: Competition,
+    notice: NormalizedNotice,
+    *,
+    notice_version_id: int,
+) -> tuple[Competition, list[CalendarEntry]]:
+    """Publish a reviewed normalized notice and hand the new version to reminders."""
+
+    source = db.get(Source, competition.source_id)
+    if source is None:
+        raise ValueError("赛事来源不存在")
+    url = _validate_source_and_urls(source, notice)
+    _require_unique_deadline_kinds(notice)
+    _require_compatible_scope(competition, notice)
+    digest = notice_content_hash(notice)
+    version = db.get(NoticeVersion, notice_version_id)
+    if version is None or version.body_hash != digest:
+        raise ValueError("待发布版本与通知内容不一致")
+    notice_row = db.get(Notice, version.notice_id)
+    if (
+        notice_row is None
+        or notice_row.source_id != competition.source_id
+        or canonical_url(notice_row.canonical_url) != url
+    ):
+        raise ValueError("待发布版本不属于该赛事来源")
+
+    was_published = competition.review_status == "approved"
+    organizer = _single_deadline(notice, ORGANIZER_KIND)
+    evidence = _competition_evidence(
+        notice,
+        digest,
+        url,
+        competition if was_published else None,
+        organizer,
+    )
+    values = _competition_values(notice, url, organizer)
+    for key, value in values.items():
+        setattr(competition, key, value)
+    competition.notice_version_id = version.id
+    competition.review_status = "approved"
+    competition.is_demo = notice.sample_type == "synthetic"
+    competition.evidence = evidence
+    if was_published:
+        competition.version += 1
+    db.flush()
+
+    calendar_entries = _upsert_calendar_entries(db, competition, notice, url)
+    db.flush()
+    replan_competition(db, competition)
+    return competition, calendar_entries
 
 
 def notice_content_hash(notice: NormalizedNotice) -> str:

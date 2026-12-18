@@ -10,12 +10,12 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import engine
-from app.routers import admin, auth, competitions, me
+from app.routers import admin, auth, competitions, me, reviews
 
 app = FastAPI(title="赛知 CampusComp AI", version="0.1.0", description="本地教学基础工程；默认仅合成数据、规则推荐和站内提醒。")
 app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"], allow_credentials=False)
 
-for router in [auth.router, competitions.router, me.router, admin.router]:
+for router in [auth.router, competitions.router, me.router, admin.router, reviews.router]:
     app.include_router(router, prefix="/api/v1")
 
 
