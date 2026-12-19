@@ -33,6 +33,7 @@ backend/app/fixtures/source_samples.json
 | `allowed_majors` | 专业范围 | 未公布时为空列表 |
 | `grade_min` / `grade_max` | 年级范围 | 未公布时为 `null` |
 | `deadlines` | 多个截止项 | 至少一项；未知项保留 `unknown` |
+| `field_states` | 缺失字段状态 | 区分原文明确不限、原文未公布和提取失败；已有值时不填写 |
 | `entry_url` | 报名入口 | 未公布时为 `null`，禁止占位链接 |
 | `event_date` | 比赛日期 | 未公布时为 `null` |
 | `field_evidence` | 字段到原文证据的映射 | 至少一项 |
@@ -60,7 +61,7 @@ backend/app/fixtures/source_samples.json
   - `competition_schedule`：比赛日程
 - `precision=datetime`：只能提供带时区的 `at`，`on_date` 为空。
 - `precision=date`：只能提供 `on_date`，`at` 为空。
-- `precision=unknown`：两个值都为空，不能推测为 `23:59`。
+- `precision=unknown`：两个值都为空，不能推测为 `23:59`；`unknown_reason` 区分 `not_published`（原文未公布）和 `extraction_failed`（提取失败）。
 - 校内截止、主办方截止和比赛日程必须并列保存，不能互相覆盖。
 
 ## 4. 与当前数据库模型的映射
@@ -76,13 +77,13 @@ backend/app/fixtures/source_samples.json
 | `allowed_levels` | `allowed_levels` | JSON 映射 |
 | `allowed_majors` | `allowed_majors` | JSON 映射 |
 | `grade_min` / `grade_max` | 同名字段 | 直接映射 |
-| `entry_url` | 当前无独立字段 | C04 前需与 B 确认入口字段 |
-| `deadlines` | 当前仅有单组截止字段 | **需要 B 扩展为多截止项模型或关联表** |
-| `field_evidence` | `evidence` | 合并为 JSON 证据映射 |
-| `notice_version` | `version` | 入库时同步 |
-| `sample_type` | `is_demo` | `synthetic→true`，`real→false` 仅作转换提示 |
+| `entry_url` | `competition.evidence.entry_url`（暂存） | 独立字段待 B 确认后迁移，当前不丢失入口信息 |
+| `deadlines` | `competition.deadline_*` + `calendar_entries` | 主办方报名写入主表；校内选拔和比赛日程分别写入日历节点 |
+| `field_evidence` | `competition.evidence` 与 `calendar_entries.evidence` | 保存字段原文、采集时间、来源和解析版本 |
+| `notice_version` | `NoticeVersion` 与 `competition.version` | 内容不变不新建版本；内容变化新增通知版本并递增赛事版本 |
+| `sample_type` | `is_demo` | `synthetic→true`，`real→false`，真实来源不能冒充演示来源 |
 
-> 当前 B 分支的模型仍只有一组 `deadline_*` 字段，尚不能保存多个截止项。C04 开始前必须与 B 确认多截止项迁移，不能由 C 私自复制模型。
+> 当前仍有两个模型约束待 B 确认：同一赛事同一 `kind` 只能有一个日历节点，且 `entry_url` 尚无独立列。C2 在约束未变更前遇到重复 `kind` 会明确报错，不静默丢弃。
 
 ## 5. 离线样本
 
@@ -103,7 +104,18 @@ backend/app/fixtures/source_samples.json
 
 全部样本均为 `sample_type=synthetic`，当前真实样本数量为 0。普通测试只读取该文件，不访问网络，也不把合成样本计入真实采集量。
 
-## 6. 审查要求
+## 6. C2 离线入库
+
+入库实现位于 `backend/app/services/normalized_ingestion.py`，只接收已通过 Schema 校验的通知，不访问网络。
+
+- 使用规范化后的语义内容计算内容指纹，忽略采集时间、解析器版本和输入版本号；重复导入同一通知不产生新版本。
+- 内容变化时新建 `NoticeVersion` 并递增 `Competition.version`；旧版本记录保留，主办方截止项在证据中记录变更前值，日历节点记录 `previous_deadline_*`。
+- 同一通知中的主办方报名截止、校内选拔截止和比赛日程分别写入对应记录，保留日期精度、原文片段和适用对象。
+- 同一来源内用 `external_key` 区分赛事；相同 `external_key` 出现不同届次、赛道或学校范围时拒绝合并。
+- 已发布真实赛事收到新内容时，只新增待审版本和审计记录，不替换公开截止；核验发布由 C4 接入。
+- `unknown` 截止使用 `unknown_reason` 区分未公布与提取失败；缺失的资格字段使用 `field_states` 区分明确不限、未公布与提取失败。
+
+## 7. 审查要求
 
 - B：确认字段可入库、缺失值不会被默认填充、多截止项迁移方案明确。
 - D：确认资格、时间精度和证据字段足够使用。
