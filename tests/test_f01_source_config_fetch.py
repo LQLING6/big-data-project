@@ -360,10 +360,18 @@ def test_invalid_source_url_raises_source_config_error(tmp_path, bad_url):
         load_source_config(config_for(path))
 
 
-def test_allowed_paths_must_be_absolute(tmp_path):
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "notices",
+        "/notices/..",
+        "/notices/%2e%2e",
+    ],
+)
+def test_allowed_paths_must_be_safe_absolute_prefixes(tmp_path, bad_path):
     path = write_sources(
         tmp_path,
-        [source_entry("bad-paths", allowed_paths=["notices"])],
+        [source_entry("bad-paths", allowed_paths=[bad_path])],
     )
     with pytest.raises(SourceConfigError, match="allowed_paths"):
         load_source_config(config_for(path))

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from ..db import resolve_config_path
 
@@ -84,6 +84,14 @@ def _validate_url(value, label: str, field: str) -> str:
     return raw
 
 
+def _is_valid_allowed_path(value: str) -> bool:
+    raw = value.strip()
+    decoded = unquote(raw)
+    if not raw.startswith("/") or "\\" in raw or "\x00" in decoded:
+        return False
+    return all(segment not in {".", ".."} for segment in decoded.split("/"))
+
+
 def _validate_source(source, index: int, base_dir: Path) -> None:
     if not isinstance(source, dict):
         raise SourceConfigError(f"sources[{index}] 必须是对象")
@@ -121,10 +129,11 @@ def _validate_source(source, index: int, base_dir: Path) -> None:
             ):
                 raise SourceConfigError(f"{label}.{field} 必须是字符串数组")
             if field == "allowed_paths" and any(
-                not item.strip().startswith("/") or "\\" in item
-                for item in value
+                not _is_valid_allowed_path(item) for item in value
             ):
-                raise SourceConfigError(f"{label}.allowed_paths 的每一项都必须是以 / 开头的站内路径")
+                raise SourceConfigError(
+                    f"{label}.allowed_paths 的每一项必须是以 / 开头且不含点段的站内路径"
+                )
     for field in ("user_agent", "robots_user_agent"):
         if field in source and (not isinstance(source[field], str) or not source[field].strip()):
             raise SourceConfigError(f"{label}.{field} 必须是非空字符串")
