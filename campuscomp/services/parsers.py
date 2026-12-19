@@ -473,6 +473,10 @@ def crawl_jingsaitongzhi(
                 result.duplicate_count += 1
                 emit("info", f"重复赛事，跳过：{title}")
                 continue
+            if not _title_allowed(source, title):
+                result.excluded_count += 1
+                emit("info", f"标题不符合竞赛筛选条件，跳过：{title}")
+                continue
             if _is_award_notice(title):
                 emit("info", f"跳过非报名通知：{title}")
                 continue
