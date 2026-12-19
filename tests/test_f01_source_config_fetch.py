@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+import requests
 
 from campuscomp.services.crawler import start_crawl
 from campuscomp.services.fetcher import (
@@ -382,6 +383,16 @@ def test_response_size_limit_stops_streaming_and_closes_response():
         assert response.closed is True
     finally:
         fetcher.close()
+
+
+def test_decode_after_streaming_does_not_require_consumed_response_content():
+    response = requests.Response()
+    response.status_code = 200
+    response.encoding = "ISO-8859-1"
+    response._content = False
+    response._content_consumed = True
+    content = "中文竞赛通知".encode("utf-8")
+    assert PoliteFetcher._decode(response, content) == "中文竞赛通知"
 
 
 def test_rate_limited_error_retains_retry_after():

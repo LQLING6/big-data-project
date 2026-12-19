@@ -13,6 +13,11 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
+try:
+    from charset_normalizer import from_bytes as detect_charset
+except ImportError:  # pragma: no cover - requests normally installs it
+    detect_charset = None
+
 
 class FetchError(RuntimeError):
     """网络请求、来源策略或页面访问限制失败。"""
@@ -195,7 +200,16 @@ class PoliteFetcher:
     def _decode(response, content: bytes) -> str:
         encoding = response.encoding
         if not encoding or encoding.lower() == "iso-8859-1":
-            encoding = response.apparent_encoding or "utf-8"
+            encoding = None
+            if detect_charset is not None:
+                try:
+                    best = detect_charset(content).best()
+                except Exception:
+                    best = None
+                if best is not None:
+                    encoding = best.encoding
+            if not encoding:
+                encoding = "utf-8"
         try:
             return content.decode(encoding, errors="replace")
         except LookupError:
