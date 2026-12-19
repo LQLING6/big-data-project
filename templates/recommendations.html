@@ -1,0 +1,141 @@
+{#
+  AI 推荐页：
+  - POST /recommendations/generate 触发模型或本地规则，并写入 recommendation_cache
+  - 页面只展示缓存结果；画像或赛事目录变化后缓存自动视为过期
+#}
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge with context %}
+{% block title %}AI 推荐 · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  <section class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <span class="eyebrow">AI personalized matching</span>
+      <h1 class="section-title mt-2">AI 个性化赛事推荐</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/55">系统读取你的年级、专业、技能、兴趣赛道、参赛目标、经历与参赛偏好，从库中 {{ competition_count }} 项赛事里优先筛选 {{ candidate_count }} 项可推荐赛事（优先真实来源、未截止或截止时间待确认），生成带理由的匹配清单。结果会按当前画像和可推荐赛事池缓存。</p>
+      {% if pool_meta and pool_meta.mode == 'demo' %}
+        <p class="mt-2 text-xs leading-5 text-amber-700">当前真实可推荐赛事不足，本轮使用示例赛事兜底。</p>
+      {% elif pool_meta and pool_meta.mode == 'mixed' %}
+        <p class="mt-2 text-xs leading-5 text-amber-700">当前真实可推荐赛事较少，本轮会混入示例赛事兜底。</p>
+      {% elif pool_meta and pool_meta.mode == 'expired-fallback' %}
+        <p class="mt-2 text-xs leading-5 text-amber-700">当前没有未截止赛事，本轮将展示历史赛事匹配。</p>
+      {% endif %}
+    </div>
+    <form method="post" action="{{ url_for('recommendations.generate') }}" id="generate-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary" data-loading-text="AI 正在匹配…">
+        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4L12 3Zm6 11 .8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14Z"></path></svg>
+        {{ '重新生成推荐' if cache_result else '生成我的推荐' }}
+      </button>
+    </form>
+  </section>
+
+  {% if not profile_complete %}
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+      <span>你的画像还不完整，推荐结果可能比较宽泛。</span>
+      <a href="{{ url_for('profile.index') }}" class="font-semibold underline decoration-amber-400/60 underline-offset-4">去完善画像</a>
+    </div>
+  {% endif %}
+  {% if not ai_status.configured %}
+    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+      <span>当前未配置 <code class="rounded bg-white/70 px-1.5 py-0.5 text-xs">AI_API_KEY</code>，将使用本地规则评分。</span>
+      <span class="text-xs text-sky-700/70">在 <code>.env</code> 填写 DeepSeek Key 后重启即可切换真实模型。</span>
+    </div>
+  {% endif %}
+  {% if stale %}
+    <div class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">画像或赛事库已经更新，旧缓存不再代表当前结果，请点击右上角重新生成。</div>
+  {% endif %}
+
+  <div class="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
+    <div>
+      {% if cache_result %}
+        <div class="rounded-[1.5rem] border border-moss-200/70 bg-moss-50/70 p-5 sm:p-6">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="badge bg-white text-moss-700 ring-moss-600/10">{{ '本地规则结果已缓存' if cache_result.provider == 'local-rules' else 'AI 结果已缓存' }}</span>
+            <span class="text-xs text-ink/40">
+              {% if cache_result.provider == 'deepseek' %}DeepSeek{% elif cache_result.provider == 'local-rules' %}本地规则{% else %}OpenAI 兼容模型{% endif %}
+              {% if cache_result.model %} · {{ cache_result.model }}{% endif %}
+              · {{ cache.created_at|format_short_datetime }}
+            </span>
+          </div>
+          <p class="mt-4 text-lg font-semibold leading-8 text-ink">{{ cache_result.summary }}</p>
+          {% if cache_result.note %}<p class="mt-2 text-xs text-ink/40">{{ cache_result.note }}</p>{% endif %}
+        </div>
+
+        {% if items %}
+          <div class="mt-6 space-y-4">
+            {% for item in items %}
+              <article class="card p-5 transition duration-300 hover:border-moss-200">
+                <div class="flex items-start gap-4">
+                  <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl {{ 'bg-moss-600 text-white' if loop.first else 'bg-moss-50 text-moss-700' }} text-sm font-bold">{{ '%02d'|format(loop.index) }}</span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="badge bg-ink/[0.035] text-ink/55 ring-transparent">{{ item.competition.category }}</span>
+                      {{ status_badge(item.competition) }}
+            {% if item.competition.is_demo %}<span class="rounded-full border border-dashed border-ink/15 px-2 py-1 text-[10px] text-ink/35">示例</span>{% endif %}
+                    </div>
+                    <h2 class="mt-3 text-lg font-bold leading-7 tracking-tight">
+                      <a href="{{ url_for('competitions.detail', competition_id=item.competition.id) }}" class="hover:text-moss-700">{{ item.competition.title }}</a>
+                    </h2>
+                    <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink/40">
+                      <span>{{ item.competition.organizer }}</span>
+                      <span>·</span>
+                      <span>截止 {{ item.competition.registration_deadline|format_short_datetime }}</span>
+                      <span>·</span>
+                      <span>来源：{{ item.competition.source_name }}</span>
+                    </p>
+                    <blockquote class="mt-4 rounded-r-xl border-l-2 border-moss-300 bg-canvas/60 px-4 py-3 text-sm leading-6 text-ink/65">
+                      “{{ item.reason }}”
+                    </blockquote>
+                  </div>
+                  <div class="hidden shrink-0 text-right sm:block">
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-ink/30">Match</p>
+                    <p class="mt-1 text-2xl font-bold tracking-tight text-moss-700">{{ item.match_score }}<span class="text-sm">%</span></p>
+                  </div>
+                </div>
+                <div class="mt-4 flex items-center justify-between border-t border-ink/[0.05] pt-3">
+                  <div class="h-1.5 max-w-xs flex-1 overflow-hidden rounded-full bg-ink/[0.05]"><div class="h-full rounded-full bg-moss-500" style="width: {{ item.match_score }}%"></div></div>
+                  <a href="{{ url_for('competitions.detail', competition_id=item.competition.id) }}" class="ml-4 text-xs font-semibold text-moss-700 hover:text-moss-800">查看详情 →</a>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="panel mt-6 py-14 text-center">
+            <p class="font-semibold text-ink/65">这次没有得到可展示的推荐</p>
+            <p class="mt-2 text-sm text-ink/45">请确认赛事库不为空，或者重新生成一次。</p>
+          </div>
+        {% endif %}
+      {% else %}
+        <div class="panel flex min-h-[360px] flex-col items-center justify-center px-6 py-14 text-center">
+          <span class="flex h-16 w-16 items-center justify-center rounded-3xl bg-moss-50 text-moss-700">
+            <svg viewBox="0 0 24 24" class="h-7 w-7" fill="currentColor" aria-hidden="true"><path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3Zm6.5 11.5.9 3 3 .9-3 .9-.9 3-.9-3-3-.9 3-.9.9-3Z"></path></svg>
+          </span>
+          <h2 class="mt-5 text-xl font-bold">{{ '画像或赛事库已更新' if stale else '还没有生成推荐' }}</h2>
+          <p class="mt-2 max-w-md text-sm leading-6 text-ink/50">
+            {% if stale %}刚才的缓存和当前画像/赛事目录不一致，点击右上角按钮生成新结果。{% else %}点击右上角“生成我的推荐”，系统会把你的画像与全部赛事交给匹配服务，并把结果缓存起来。{% endif %}
+          </p>
+          <div class="mt-5 flex flex-wrap justify-center gap-2 text-xs text-ink/35">
+            <span class="rounded-full bg-canvas px-3 py-1.5">最多 5 项</span>
+            <span class="rounded-full bg-canvas px-3 py-1.5">输出校验</span>
+            <span class="rounded-full bg-canvas px-3 py-1.5">失败可回退</span>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <aside class="space-y-4">
+      <div class="panel">
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/35">Input context</p>
+        <h2 class="mt-1 text-base font-bold">本次推荐读取的画像</h2>
+        <dl class="mt-4 space-y-3 text-sm">
+          <div><dt class="text-xs text-ink/35">年级 / 专业</dt><dd class="mt-1 text-ink/70">{{ profile.grade or '未填写' }} · {{ profile.major or '未填写' }}</dd></div>
+          <div><dt class="text-xs text-ink/35">技能</dt><dd class="mt-1 flex flex-wrap gap-1.5">{% for skill in profile.skills %}<span class="rounded-full bg-ink/[0.035] px-2.5 py-1 text-xs text-ink/60">{{ skill }}</span>{% else %}<span class="text-xs text-ink/35">暂无</span>{% endfor %}</dd></div>
+          <div><dt class="text-xs text-ink/35">兴趣赛道</dt><dd class="mt-1 flex flex-wrap gap-1.5">{% for track in profile.interest_tracks %}<span class="rounded-full bg-moss-50 px-2.5 py-1 text-xs text-moss-700">{{ track }}</span>{% else %}<span class="text-xs text-ink/35">暂无</span>{% endfor %}</dd></div>
+        </dl>
+        <a href="{{ url_for('profile.index') }}" class="btn btn-secondary btn-sm mt-5 w-full">修改画像</a>
+      </div>
+      <p class="px-1 text-[11px] leading-5 text-ink/35">AI 推荐仅作辅助参考，不代表报名资格审核结果，也不构成获奖承诺。</p>
+    </aside>
+  </div>
+{% endblock %}

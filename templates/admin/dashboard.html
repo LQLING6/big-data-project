@@ -1,0 +1,291 @@
+{#
+  管理后台：
+  - 多来源配置清单和手动启动按钮
+  - 后台线程实时写入的 crawl_log 通过 /admin/crawl/status/<id> 轮询展示
+  - crawl_item 保存清洗前的原始 JSON 字段，供后台查看“原始抓取数据”
+#}
+{% extends "base.html" %}
+{% block title %}管理后台 · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  <section class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <span class="eyebrow">Operations &amp; crawler</span>
+      <h1 class="section-title mt-2">来源与采集</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">爬虫每天按计划自动抓取，也支持在下方手动启动；每次都会新增赛事并更新已有赛事的字段。运行日志、失败重试和字段更新都会记录在页面与服务端控制台。</p>
+    </div>
+    <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary btn-sm">刷新页面</a>
+  </section>
+
+  <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="panel">
+      <p class="text-xs text-ink/40">配置来源</p>
+      <p class="mt-1 text-3xl font-bold tracking-tight">{{ sources|length }}</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">已启用来源</p>
+      <p class="mt-1 text-3xl font-bold tracking-tight">{{ enabled_source_count }}</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">最新批次新增</p>
+      <p class="mt-1 text-3xl font-bold tracking-tight">{{ latest_run.new_count if latest_run else 0 }}</p>
+      <p class="mt-1 text-[11px] text-ink/35">更新 {{ latest_run.updated_count if latest_run else 0 }} 条</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">最新批次错误</p>
+      <p class="mt-1 text-3xl font-bold tracking-tight">{{ latest_run.error_count if latest_run else 0 }}</p>
+    </div>
+  </section>
+
+  {% if compliance_note %}
+    <div class="mt-5 rounded-2xl border border-sand-200 bg-sand-50 px-4 py-3 text-xs leading-6 text-ink/55">
+      <span class="mr-1 font-bold text-ink/70">合规提醒</span>{{ compliance_note }}
+    </div>
+  {% endif %}
+  {% if config_error %}
+    <div class="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">来源配置读取失败：{{ config_error }}</div>
+  {% endif %}
+
+  <section class="mt-5 panel p-4 sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-5">
+      <div class="max-w-xl">
+        <span class="eyebrow">Auto crawl</span>
+        {% if auto_info.enabled %}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-bold tracking-tight">每天 {{ auto_info.time_label }} 自动抓取</h2>
+            <span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">已启用</span>
+          </div>
+          <p class="mt-1 text-xs leading-5 text-ink/45">
+            自动来源：{{ auto_info.source_names|join('、') or '未配置' }}。启动失败最多尝试 {{ auto_info.retry_attempts }} 次；来源级重试 {{ auto_info.source_retries }} 次。
+          </p>
+        {% else %}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-bold tracking-tight">自动抓取未启用</h2>
+            <span class="badge bg-stone-100 text-stone-500 ring-stone-500/10">已停用</span>
+          </div>
+          <p class="mt-1 text-xs leading-5 text-ink/45">可在 .env 中设置 AUTO_CRAWL_ENABLED=true 开启；当前仍可使用下方手动抓取。</p>
+        {% endif %}
+      </div>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <div>
+          <p class="text-[11px] text-ink/40">最近抓取</p>
+          <p class="mt-1 text-sm font-semibold">{% if latest_run %}{{ latest_run.started_at|format_short_datetime }}{% else %}尚无{% endif %}</p>
+          <p class="mt-1 text-[11px] text-ink/35">{% if latest_run %}{{ '自动' if latest_run.trigger == 'auto' else '手动' }} · 批次 #{{ latest_run.id }}{% else %}等待首次运行{% endif %}</p>
+        </div>
+        <div>
+          <p class="text-[11px] text-ink/40">最近自动抓取</p>
+          <p class="mt-1 text-sm font-semibold">{% if latest_auto_run %}{{ latest_auto_run.started_at|format_short_datetime }}{% else %}尚无{% endif %}</p>
+          <p class="mt-1 text-[11px] text-ink/35">{% if latest_auto_run %}批次 #{{ latest_auto_run.id }}{% else %}等待自动任务{% endif %}</p>
+        </div>
+        <div>
+          <p class="text-[11px] text-ink/40">下次自动抓取</p>
+          <p class="mt-1 text-sm font-semibold">{{ auto_info.next_run_at|format_short_datetime if auto_info.next_run_at else '未安排' }}</p>
+          <p class="mt-1 text-[11px] text-ink/35">{% if auto_info.catch_up %}错过定时会启动补跑{% else %}仅按定时执行{% endif %}</p>
+        </div>
+      </div>
+    </div>
+    {% if auto_info.last_error %}
+      <p class="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs leading-5 text-red-700">自动抓取错误：{{ auto_info.last_error }}</p>
+    {% endif %}
+    {% if auto_info.enabled and not auto_info.scheduler_running %}
+      <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">当前页面未检测到运行中的调度线程；请使用 python app.py 启动服务。手动抓取仍可使用。</p>
+    {% endif %}
+  </section>
+
+  <section class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="panel">
+      <p class="text-xs text-ink/40">真实赛事</p>
+      <p class="mt-1 text-2xl font-bold tracking-tight">{{ quality.real_total }}</p>
+      <p class="mt-1 text-[11px] text-ink/35">可报名/待确认 {{ quality.active_real }} · 已截止 {{ quality.expired_real }}</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">缺报名/投稿截止</p>
+      <p class="mt-1 text-2xl font-bold tracking-tight">{{ quality.missing_deadline }}</p>
+      <p class="mt-1 text-[11px] text-ink/35">截止覆盖率 {{ (quality.deadline_coverage * 100)|round|int if quality.deadline_coverage is not none else 0 }}%</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">缺主办方</p>
+      <p class="mt-1 text-2xl font-bold tracking-tight">{{ quality.missing_organizer }}</p>
+      <p class="mt-1 text-[11px] text-ink/35">详情正文缺失 {{ quality.missing_detail }} 条</p>
+    </div>
+    <div class="panel">
+      <p class="text-xs text-ink/40">报名入口</p>
+      <p class="mt-1 text-2xl font-bold tracking-tight">{{ quality.direct_entry }} <span class="text-sm font-semibold text-ink/45">直达</span></p>
+      <p class="mt-1 text-[11px] text-ink/35">官方 {{ quality.official_only }} · 原文 {{ quality.notice_only }} · 无外链 {{ quality.no_entry }}</p>
+    </div>
+  </section>
+
+  <div class="mt-7 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+    <section>
+      <div class="flex items-end justify-between gap-3">
+        <div>
+          <span class="eyebrow">Source configuration</span>
+          <h2 class="mt-2 text-xl font-bold tracking-tight">爬虫来源</h2>
+        </div>
+        <span class="text-xs text-ink/35">来源由 sources.json 配置</span>
+      </div>
+      <div class="mt-4 space-y-3">
+        {% for source in sources %}
+          <article class="panel">
+            <div class="flex items-start gap-3">
+              <input type="checkbox" class="source-checkbox mt-1 h-4 w-4 rounded border-ink/20 text-moss-600 focus:ring-moss-500"
+                     value="{{ source.id }}" {{ 'checked' if source.enabled else 'disabled' }}
+                     aria-label="选择来源 {{ source.name }}">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-bold">{{ source.name }}</h3>
+                  {% if source.enabled %}
+                    <span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">已启用</span>
+                  {% else %}
+                    <span class="badge bg-stone-100 text-stone-500 ring-stone-500/10">已停用</span>
+                  {% endif %}
+                  {% if source.requires_permission %}
+                    <span class="badge bg-amber-50 text-amber-700 ring-amber-600/10">需站点授权</span>
+                  {% endif %}
+                  <span class="rounded-md bg-ink/[0.035] px-2 py-1 text-[10px] text-ink/40">{{ source.parser }}</span>
+                </div>
+                <p class="mt-1 break-all text-xs text-ink/40">
+                  {% if source.kind == 'fixture' %}本地文件：{{ source.fixture }}{% else %}{{ source.list_url }}{% endif %}
+                </p>
+                {% if source.notes %}<p class="mt-2 text-sm leading-6 text-ink/55">{{ source.notes }}</p>{% endif %}
+              </div>
+            </div>
+          </article>
+        {% else %}
+          <div class="panel py-10 text-center text-sm text-ink/45">sources.json 中没有可展示的来源。</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section>
+      <div class="flex items-end justify-between gap-3">
+        <div>
+          <span class="eyebrow">Manual crawl</span>
+          <h2 class="mt-2 text-xl font-bold tracking-tight">手动启动爬虫</h2>
+        </div>
+        <span id="crawl-progress" class="text-xs text-ink/40"></span>
+      </div>
+      <div class="panel mt-4 overflow-hidden p-0">
+        <div class="border-b border-ink/[0.06] bg-ink px-4 py-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-red-400"></span><span class="h-2.5 w-2.5 rounded-full bg-amber-300"></span><span class="h-2.5 w-2.5 rounded-full bg-moss-400"></span>
+              <span class="ml-2 font-mono text-[11px] text-white/50">crawl.log</span>
+            </div>
+            <span id="crawl-status-badge" class="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white/60">等待启动</span>
+          </div>
+        </div>
+        <div id="log-terminal" class="h-72 overflow-y-auto bg-[#101914] px-4 py-3 font-mono text-[11px] leading-6 text-slate-300 sm:text-xs" aria-live="polite">
+          {% for item in latest_logs %}
+            <div class="log-line log-{{ item.level }}">
+              <span class="text-slate-500">[{{ item.created_at[11:19] }}]</span>
+              <span class="ml-1">{{ item.message }}</span>
+            </div>
+          {% else %}
+            <p class="text-slate-500">点击下方“手动启动爬虫”，日志会在这里实时出现。</p>
+          {% endfor %}
+        </div>
+        <div class="border-t border-ink/[0.06] bg-white p-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="start-crawl-button" type="button" class="btn btn-primary" data-loading-text="正在启动…">
+              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z"></path></svg>
+              手动启动爬虫
+            </button>
+            <span class="text-xs leading-5 text-ink/40">至少勾选一个来源；任务会在后台运行，不阻塞页面。</span>
+          </div>
+          <p id="crawl-error" class="mt-3 hidden text-sm text-red-600"></p>
+        </div>
+      </div>
+        <p class="mt-3 text-[11px] leading-5 text-ink/35">采集仅用于公开信息聚合与学习展示。请只选择公开而且允许采集的页面；发现登录、验证码、403 或持续 429 时请停止。</p>
+    </section>
+  </div>
+
+  <!-- 运行历史 -->
+  <section class="mt-10">
+    <div class="flex items-end justify-between gap-3">
+      <div>
+        <span class="eyebrow">Run history</span>
+        <h2 class="mt-2 text-xl font-bold tracking-tight">爬虫运行记录</h2>
+      </div>
+      <span class="text-xs text-ink/35">最近 8 次</span>
+    </div>
+    <div class="card mt-4 overflow-x-auto">
+      <table class="w-full min-w-[720px] text-left text-sm">
+        <thead class="border-b border-ink/[0.06] bg-canvas/60 text-xs text-ink/40">
+          <tr><th class="px-4 py-3 font-medium">批次</th><th class="px-4 py-3 font-medium">开始时间</th><th class="px-4 py-3 font-medium">触发</th><th class="px-4 py-3 font-medium">状态</th><th class="px-4 py-3 font-medium">新增</th><th class="px-4 py-3 font-medium">更新</th><th class="px-4 py-3 font-medium">重复</th><th class="px-4 py-3 font-medium">错误</th><th class="px-4 py-3 font-medium">说明</th></tr>
+        </thead>
+        <tbody class="divide-y divide-ink/[0.05]">
+          {% for run in runs %}
+            <tr class="transition hover:bg-canvas/40">
+              <td class="px-4 py-3 font-mono text-xs text-ink/45">#{{ run.id }}</td>
+              <td class="px-4 py-3 text-xs text-ink/55">{{ run.started_at|format_short_datetime }}</td>
+              <td class="px-4 py-3 text-xs text-ink/50">{{ '自动' if run.trigger == 'auto' else '手动' }}</td>
+              <td class="px-4 py-3">
+                {% if run.status == 'completed' %}<span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">已完成</span>
+                {% elif run.status == 'running' %}<span class="badge bg-sky-50 text-sky-700 ring-sky-600/10">运行中</span>
+                {% elif run.status == 'completed_with_errors' %}<span class="badge bg-amber-50 text-amber-700 ring-amber-600/10">有错误</span>
+                {% else %}<span class="badge bg-red-50 text-red-700 ring-red-600/10">失败</span>{% endif %}
+              </td>
+              <td class="px-4 py-3 font-semibold text-moss-700">{{ run.new_count }}</td>
+              <td class="px-4 py-3 text-ink/50">{{ run.updated_count }}</td>
+              <td class="px-4 py-3 text-ink/45">{{ run.duplicate_count }}</td>
+              <td class="px-4 py-3 {{ 'text-red-600' if run.error_count else 'text-ink/35' }}">{{ run.error_count }}</td>
+              <td class="px-4 py-3 text-xs text-ink/45">{{ run.message or '—' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="9" class="px-4 py-10 text-center text-sm text-ink/40">还没有爬虫运行记录。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 原始抓取数据 -->
+  <section class="mt-10">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <span class="eyebrow">Raw crawl items</span>
+        <h2 class="mt-2 text-xl font-bold tracking-tight">最近原始抓取数据</h2>
+      </div>
+      <span class="text-xs text-ink/35">最新 12 条 · 清洗前字段</span>
+    </div>
+    <div class="mt-4 space-y-3">
+      {% for item in raw_items %}
+        <article class="card p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-[11px] text-ink/35">#{{ item.id }} · 批次 #{{ item.run_id }}</span>
+                {% if item.status == 'inserted' %}<span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">已入库</span>
+                {% elif item.status == 'updated' %}<span class="badge bg-sky-50 text-sky-700 ring-sky-600/10">字段已更新</span>
+                {% elif item.status == 'duplicate' %}<span class="badge bg-stone-100 text-stone-500 ring-stone-500/10">重复跳过</span>
+                {% else %}<span class="badge bg-red-50 text-red-700 ring-red-600/10">失败</span>{% endif %}
+              </div>
+              <h3 class="mt-2 text-sm font-bold leading-6">{{ item.title or '未解析出标题' }}</h3>
+              <p class="mt-1 text-xs text-ink/40">{{ item.source_name }} · {{ item.created_at|format_short_datetime }}</p>
+              {% if item.detail_url and item.detail_url|is_linkable %}
+                <a href="{{ item.detail_url }}" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all text-xs text-moss-700 hover:text-moss-800">{{ item.detail_url }}</a>
+              {% endif %}
+              {% if item.error_message %}<p class="mt-2 text-xs text-red-600">{{ item.error_message }}</p>{% endif %}
+            </div>
+            <details class="w-full sm:w-auto">
+              <summary class="cursor-pointer select-none rounded-full border border-ink/10 px-3 py-1.5 text-xs font-medium text-ink/55 transition hover:border-moss-300 hover:text-moss-700">查看原始 JSON</summary>
+              <pre class="mt-3 max-h-72 w-full overflow-auto rounded-xl bg-ink p-4 font-mono text-[11px] leading-5 text-slate-300">{{ item.raw_json|pretty_json }}</pre>
+            </details>
+          </div>
+        </article>
+      {% else %}
+        <div class="panel py-10 text-center text-sm text-ink/40">还没有原始抓取数据。先启动一次爬虫。</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# 把接口地址和最近一次运行交给 app.js，避免在前端硬编码路径。 #}
+  {% set crawl_config = {
+    "startUrl": url_for('admin.start_crawl_api'),
+    "statusUrl": url_for('admin.crawl_status_api', run_id=0),
+    "latestRunId": latest_run.id if latest_run else None,
+    "latestRunStatus": latest_run.status if latest_run else None,
+  } %}
+  <script id="crawl-page-config" type="application/json">{{ crawl_config|tojson }}</script>
+{% endblock %}

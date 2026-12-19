@@ -1,0 +1,235 @@
+{# 赛事详情：报名入口、赛事信息和完整介绍。来源追溯只在管理后台保留。 #}
+{% extends "base.html" %}
+{% from "_macros.html" import competition_card, status_badge with context %}
+{% block title %}{{ competition.title }} · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  {% set state = competition|deadline_state %}
+  {% set action_label = registration.label %}
+  {% set action_hint = registration.hint %}
+  {% if state.tone == 'closed' and registration.url %}
+    {% if registration.kind == 'registration' %}
+      {% set action_label = '查看报名页面' %}
+      {% set action_hint = '该赛事报名已截止；仍可查看报名页面了解下届安排。' %}
+    {% elif registration.kind == 'official' %}
+      {% set action_label = '查看官方页面' %}
+      {% set action_hint = '该赛事报名已截止；可前往官方页面了解最新安排。' %}
+    {% else %}
+      {% set action_label = '查看报名通知' %}
+      {% set action_hint = '该赛事报名已截止；可查看通知了解后续安排。' %}
+    {% endif %}
+  {% endif %}
+  <nav class="flex flex-wrap items-center gap-2 text-xs text-ink/35" aria-label="面包屑">
+    <a href="{{ url_for('competitions.index') }}" class="hover:text-moss-700">赛事广场</a>
+    <span>/</span>
+    <a href="{{ catalog_url('', competition.category) }}" class="hover:text-moss-700">{{ competition.category }}</a>
+    <span>/</span>
+    <span class="max-w-md truncate text-ink/55">{{ competition.title }}</span>
+  </nav>
+
+  <div class="mt-5 grid gap-6 lg:grid-cols-[1fr_340px]">
+    <article class="space-y-4">
+      <!-- 深色头部：赛事名称、主办方和直接报名入口 -->
+      <section class="relative overflow-hidden rounded-[2rem] bg-ink text-white shadow-[0_32px_80px_-42px_rgba(24,37,31,0.8)]">
+        <div class="hero-grid pointer-events-none absolute inset-0 opacity-60"></div>
+        <div class="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-moss-500/30 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-36 left-1/3 h-80 w-80 rounded-full bg-sand-400/20 blur-3xl"></div>
+        <div class="relative px-6 py-10 sm:px-10">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">{{ competition.category }}</span>
+            {{ status_badge(competition) }}
+            {% if competition.is_demo %}<span class="rounded-full border border-dashed border-white/15 px-2.5 py-1 text-[10px] text-white/55">示例数据</span>{% endif %}
+          </div>
+          <h1 class="mt-5 max-w-2xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{{ competition.title }}</h1>
+          <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/55">
+            <svg viewBox="0 0 24 24" class="h-4 w-4 text-sand-200" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 21V9l8-5 8 5v12M9 21v-7h6v7"></path></svg>
+            {{ competition.organizer or '主办方未注明' }}
+          </p>
+          <div class="mt-7 flex flex-wrap items-center gap-3">
+            {% if registration.url %}
+              <a href="{{ registration.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-light">
+                {{ action_label }}
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg>
+              </a>
+            {% else %}
+              <span class="btn border border-white/15 bg-white/[0.05] text-white/40" aria-disabled="true">{{ action_label }}</span>
+            {% endif %}
+            {% if current_user %}
+              <a href="#apply-panel" class="btn border border-white/15 bg-white/[0.05] text-white hover:border-white/30 hover:bg-white/10">查看报名与提醒</a>
+            {% else %}
+              <a href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}" class="btn border border-white/15 bg-white/[0.05] text-white hover:border-white/30 hover:bg-white/10">登录并订阅</a>
+            {% endif %}
+          </div>
+          <p class="mt-3 max-w-2xl text-xs leading-5 text-white/40">{{ action_hint }}</p>
+        </div>
+      </section>
+
+      <!-- 关键时间 -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <div class="card p-5">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-ink/35">报名开始</p>
+          <p class="mt-1.5 text-base font-bold">{{ (competition.registration_start|format_datetime) if competition.registration_start else '待确认' }}</p>
+        </div>
+        <div class="card p-5">
+        <p class="text-[11px] font-semibold uppercase tracking-wide text-ink/35">报名/投稿截止</p>
+          <p class="mt-1.5 text-base font-bold">{{ (competition.registration_deadline|format_datetime) if competition.registration_deadline else '待确认' }}</p>
+          <p class="mt-1 text-xs text-ink/40">具体截止时刻和报名要求以官方通知为准。</p>
+        </div>
+        <div class="card p-5">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-ink/35">比赛时间</p>
+          {% if competition.event_start or competition.event_end %}
+            <p class="mt-1.5 text-sm font-bold leading-6">
+              {{ (competition.event_start|format_datetime) if competition.event_start else '待定' }}
+              {% if competition.event_end %} – {{ competition.event_end|format_datetime }}{% endif %}
+            </p>
+          {% else %}
+            <p class="mt-1.5 text-base font-bold">待官方公布</p>
+          {% endif %}
+          <p class="mt-1 text-xs text-ink/40">赛程可能调整，请留意官方通知。</p>
+        </div>
+      </div>
+
+      <!-- 赛事完整介绍 -->
+      <section class="card p-6 sm:p-8">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span class="eyebrow">About</span>
+            <h2 class="section-title mt-2">赛事简介</h2>
+          </div>
+        </div>
+        <div class="mt-5 whitespace-pre-line text-[15px] leading-8 text-ink/70">{{ competition.detail_content or competition.summary or '这条赛事还没有简介，报名信息以官方通知为准。' }}</div>
+        <div class="mt-6 flex flex-wrap gap-2">
+          {% for tag in competition.tags|json_list %}
+            <span class="rounded-lg bg-moss-50 px-2.5 py-1.5 text-xs font-medium text-moss-700">#{{ tag }}</span>
+          {% endfor %}
+        </div>
+      </section>
+
+      <!-- 通用报名提示：不给虚构的赛事流程，只提醒容易遗漏的核对项 -->
+      <section class="card p-6 sm:p-8">
+        <span class="eyebrow">Before you apply</span>
+        <h2 class="section-title mt-2">报名前请确认</h2>
+        <p class="mt-3 text-sm leading-6 text-ink/50">以下是通用核对项，具体要求以赛事官方通知为准。</p>
+        <div class="mt-5 grid gap-3 sm:grid-cols-2">
+          <div class="rounded-2xl bg-canvas/70 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-moss-600">01 / Eligibility</p>
+            <p class="mt-2 font-semibold">参赛资格</p>
+            <p class="mt-1 text-sm leading-6 text-ink/50">核对年级、专业、组别和团队人数，确认自己或团队符合要求。</p>
+          </div>
+          <div class="rounded-2xl bg-canvas/70 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-moss-600">02 / Deadline</p>
+            <p class="mt-2 font-semibold">截止与时间</p>
+            <p class="mt-1 text-sm leading-6 text-ink/50">以官方通知的时间为准，预留材料准备和提交的缓冲时间。</p>
+          </div>
+          <div class="rounded-2xl bg-canvas/70 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-moss-600">03 / Materials</p>
+            <p class="mt-2 font-semibold">报名材料</p>
+            <p class="mt-1 text-sm leading-6 text-ink/50">按通知准备报名表、作品或项目书、身份证明等附件。</p>
+          </div>
+          <div class="rounded-2xl bg-canvas/70 p-4">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-moss-600">04 / Channel</p>
+            <p class="mt-2 font-semibold">报名渠道</p>
+            <p class="mt-1 text-sm leading-6 text-ink/50">优先使用“立即报名/官方页面”进入，避免通过非官方渠道提交信息。</p>
+          </div>
+        </div>
+      </section>
+    </article>
+
+    <!-- 侧栏：报名入口、订阅和赛事信息 -->
+    <aside class="space-y-4">
+      <div class="panel" id="apply-panel">
+        <span class="eyebrow">Apply</span>
+        <h2 class="mt-2 text-lg font-bold">报名入口</h2>
+        <p class="mt-2 text-sm leading-6 text-ink/50">{{ action_hint }}</p>
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          {{ status_badge(competition) }}
+          {% if state.days is not none %}
+            <span class="text-xs text-ink/40">距截止约 {{ state.days }} 天</span>
+          {% endif %}
+        </div>
+        {% if registration.url %}
+          <a href="{{ registration.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary mt-4 w-full">
+            {{ action_label }}
+            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg>
+          </a>
+        {% else %}
+          <span class="btn mt-4 w-full border border-ink/[0.06] bg-canvas/70 text-ink/40" aria-disabled="true">{{ action_label }}</span>
+        {% endif %}
+        {% if registration.url %}
+          <p class="mt-2 text-[11px] leading-5 text-ink/35">将打开外部报名/官方页面；提交前请再次核对赛事名称和截止时间。</p>
+        {% endif %}
+
+        {% if current_user %}
+          <form method="post" action="{{ url_for('competitions.toggle_subscription', competition_id=competition.id) }}" class="mt-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+            <button type="submit" class="btn {{ 'btn-secondary' if subscribed else 'btn-primary' }} w-full">{{ '取消订阅' if subscribed else '订阅截止提醒' }}</button>
+          </form>
+          <p class="mt-2 text-xs leading-5 text-ink/40">
+            {% if subscribed %}你已订阅这项赛事，截止前 7 天内系统会生成站内提醒。{% else %}订阅后，截止前 7 天内会生成站内提醒。{% endif %}
+          </p>
+        {% else %}
+          <a href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}" class="btn btn-secondary mt-4 w-full">登录并订阅提醒</a>
+          <p class="mt-2 text-xs leading-5 text-ink/40">登录后可以订阅赛事，并在截止前收到站内提醒。</p>
+        {% endif %}
+        <a href="{{ url_for('recommendations.index') }}" class="btn btn-ghost btn-sm mt-2 w-full">看看 AI 如何推荐它</a>
+      </div>
+
+      <div class="panel">
+        <span class="eyebrow">Details</span>
+        <h2 class="mt-2 text-base font-bold">赛事信息</h2>
+        <dl class="mt-4 space-y-3 text-sm">
+          <div class="flex items-start justify-between gap-4">
+            <dt class="shrink-0 text-ink/40">主办单位</dt>
+            <dd class="text-right text-ink/65">{{ competition.organizer or '未注明' }}</dd>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+            <dt class="shrink-0 text-ink/40">赛事分类</dt>
+            <dd class="text-right text-ink/65">{{ competition.category }}</dd>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+            <dt class="shrink-0 text-ink/40">报名开始</dt>
+            <dd class="text-right text-ink/65">{{ (competition.registration_start|format_datetime) if competition.registration_start else '待确认' }}</dd>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+          <dt class="shrink-0 text-ink/40">报名/投稿截止</dt>
+            <dd class="text-right text-ink/65">{{ (competition.registration_deadline|format_datetime) if competition.registration_deadline else '待确认' }}</dd>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+            <dt class="shrink-0 text-ink/40">比赛时间</dt>
+            <dd class="text-right text-ink/65">
+              {% if competition.event_start or competition.event_end %}
+                {{ (competition.event_start|format_datetime) if competition.event_start else '待定' }}
+                {% if competition.event_end %} – {{ competition.event_end|format_datetime }}{% endif %}
+              {% else %}
+                待官方公布
+              {% endif %}
+            </dd>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+            <dt class="shrink-0 text-ink/40">报名入口</dt>
+            <dd class="text-right text-ink/65">{{ action_label }}</dd>
+          </div>
+        </dl>
+        <p class="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-5 text-ink/35">报名信息可能调整，请在提交前核对官方通知。</p>
+      </div>
+    </aside>
+  </div>
+
+  {% if related %}
+    <section class="mt-12">
+      <div class="flex items-end justify-between gap-4">
+        <div>
+          <span class="eyebrow">Related</span>
+          <h2 class="section-title mt-2">同类赛事</h2>
+        </div>
+        <a href="{{ catalog_url('', competition.category) }}" class="text-sm font-medium text-moss-700 hover:text-moss-800">查看该分类全部</a>
+      </div>
+      <div class="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {% for comp in related %}
+          {{ competition_card(comp, subscribed_ids) }}
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{# 注册页：简易学生注册，角色固定为 student。 #}
+{% extends "base.html" %}
+{% block title %}创建账号 · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  <div class="mx-auto grid max-w-4xl gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+    <section class="rounded-[2rem] bg-moss-900 p-8 text-white">
+      <span class="eyebrow text-sand-200">New student</span>
+      <h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight">先建账号，<br>再慢慢完善画像。</h1>
+      <p class="mt-4 text-sm leading-7 text-white/50">注册后自动登录。你可以在“我的画像”里补充年级、专业、技能与兴趣赛道，然后生成 AI 推荐。</p>
+      <div class="mt-8 space-y-3 text-xs text-white/45">
+        <p>✓ 不连接外部账号，不需要邮箱验证</p>
+        <p>✓ 密码使用 Werkzeug 哈希后存入本地 SQLite</p>
+        <p>✓ 已有体验账号仍可使用</p>
+      </div>
+    </section>
+    <section class="card p-6 sm:p-9">
+      <form method="post" action="{{ url_for('auth.register') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="eyebrow">Create account</span>
+        <h2 class="mt-2 text-2xl font-bold tracking-tight">学生注册</h2>
+        <div class="mt-6 space-y-4">
+          <div>
+            <label for="register-username" class="label">用户名</label>
+            <input id="register-username" name="username" type="text" class="input" required minlength="3" maxlength="30" autocomplete="username" placeholder="3–30 位字母、数字或下划线">
+          </div>
+          <div>
+            <label for="register-name" class="label">显示名称 <span class="font-normal text-ink/35">（可选）</span></label>
+            <input id="register-name" name="display_name" type="text" class="input" maxlength="40" placeholder="例如：陈同学">
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="register-password" class="label">密码</label>
+              <input id="register-password" name="password" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="至少 6 位">
+            </div>
+            <div>
+              <label for="register-confirm" class="label">确认密码</label>
+              <input id="register-confirm" name="confirm_password" type="password" class="input" required minlength="6" autocomplete="new-password" placeholder="再输入一次">
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary mt-6 w-full">创建账号并登录</button>
+        <p class="mt-5 text-center text-sm text-ink/45">已经有账号？<a href="{{ url_for('auth.login') }}" class="font-semibold text-moss-700 hover:text-moss-800">返回登录</a></p>
+      </form>
+    </section>
+  </div>
+{% endblock %}

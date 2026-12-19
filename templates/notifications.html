@@ -1,0 +1,67 @@
+{# 站内通知：新赛事摘要、订阅截止提醒和系统消息。 #}
+{% extends "base.html" %}
+{% block title %}通知中心 · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  {% set unread = notifications|selectattr('is_read', 'equalto', 0)|list|length %}
+  <section class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <span class="eyebrow">Inbox</span>
+      <h1 class="section-title mt-2">通知中心</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">爬虫发现新赛事时生成摘要通知；订阅赛事在截止前 7 天内生成截止提醒。当前有 {{ unread }} 条未读。</p>
+    </div>
+    {% if unread %}
+      <form method="post" action="{{ url_for('notifications.mark_all_read') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary btn-sm">全部标为已读</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <div class="mt-7 space-y-3">
+    {% for item in notifications %}
+      <article class="card flex items-start gap-4 p-5 {{ 'border-amber-200/70 bg-amber-50/25' if not item.is_read else 'opacity-80' }}">
+        <span class="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl {{ 'bg-amber-100 text-amber-700' if not item.is_read else 'bg-ink/[0.04] text-ink/35' }}">
+          {% if item.type == 'deadline' %}
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v5l3 2"></path></svg>
+          {% elif item.type == 'new_competition' %}
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>
+          {% else %}
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 1.5 5.2L19 10l-5.5 1.8L12 17l-1.5-5.2L5 10l5.5-1.8L12 3Z"></path></svg>
+          {% endif %}
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            {% if not item.is_read %}<span class="h-2 w-2 rounded-full bg-amber-500"></span>{% endif %}
+            <span class="text-[11px] font-semibold text-ink/35">
+              {% if item.type == 'deadline' %}截止提醒{% elif item.type == 'new_competition' %}新赛事{% else %}系统消息{% endif %}
+            </span>
+            <span class="text-[11px] text-ink/25">· {{ item.created_at|format_short_datetime }}</span>
+          </div>
+          <h2 class="mt-2 text-base font-bold leading-6">{{ item.title }}</h2>
+          <p class="mt-2 whitespace-pre-line text-sm leading-6 text-ink/55">{{ item.content }}</p>
+          <div class="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold">
+            {% if item.link %}
+              <a href="{{ item.link }}" class="text-moss-700 hover:text-moss-800">查看相关赛事 →</a>
+            {% endif %}
+            {% if not item.is_read %}
+              <form method="post" action="{{ url_for('notifications.mark_read', notification_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('notifications.index') }}">
+                <button type="submit" class="text-ink/35 transition hover:text-ink/60">标为已读</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+    {% else %}
+      <div class="panel py-16 text-center">
+        <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-moss-50 text-moss-700">
+          <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 8.5h18C21 15 18 15 18 8ZM10 20h4"></path></svg>
+        </span>
+        <h2 class="mt-4 text-lg font-bold">通知箱还是空的</h2>
+        <p class="mt-2 text-sm text-ink/45">订阅赛事，或等待管理员启动一次爬虫，这里就会生成新赛事与截止提醒。</p>
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}
