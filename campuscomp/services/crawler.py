@@ -147,7 +147,9 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
         source_config = load_source_config(config)
         selected = [
             source for source in source_config["sources"]
-            if source.get("id") in source_ids and source.get("enabled", True)
+            if source.get("id") in source_ids
+            and source.get("enabled", True)
+            and not source.get("requires_permission")
         ]
         existing_by_url = {
             row["detail_url"]: dict(row)
@@ -461,10 +463,21 @@ def start_crawl(app, source_ids: list[str], trigger: str = "manual") -> int:
     connection = None
     try:
         source_config = load_source_config(app.config)
-        enabled = [
+        requested = [
             source for source in source_config["sources"]
             if source.get("enabled", True) and source.get("id") in source_ids
         ]
+        blocked = [
+            source for source in requested
+            if source.get("requires_permission")
+        ]
+        if blocked:
+            names = "、".join(
+                str(source.get("name") or source.get("id") or "未知来源")
+                for source in blocked
+            )
+            raise ValueError(f"来源需要站点授权，不能启动抓取：{names}")
+        enabled = [source for source in requested if not source.get("requires_permission")]
         if not enabled:
             raise ValueError("所选来源不存在或未启用")
         connection = connect_db(database_path(app.config), autocommit=True)
