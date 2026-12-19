@@ -1,0 +1,218 @@
+{# 学生画像：基础信息、能力经历、参赛偏好、完整度与订阅。 #}
+{% extends "base.html" %}
+{% block title %}我的画像 · 赛知 CampusComp AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">{% endblock %}
+
+{% block content %}
+  {% set display_name = current_user.display_name or current_user.username %}
+  {% set initial = display_name[:1] %}
+  <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <span class="eyebrow">Student profile</span>
+      <h1 class="section-title mt-2">你的竞赛画像</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">完善基础信息、能力经历和参赛偏好，AI 会结合你的目标、可投入时间与组队方式给出更具体的推荐。</p>
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-moss-600 text-lg font-bold text-white">{{ initial }}</span>
+        <div class="min-w-0">
+          <p class="truncate text-base font-bold">{{ display_name }}</p>
+          <p class="mt-0.5 text-sm text-ink/45">{{ current_user.grade or '未填写年级' }} · {{ current_user.major or '未填写专业' }}</p>
+          <p class="mt-1 text-[11px] text-ink/35">最近更新 {{ current_user.updated_at|format_short_datetime }} · {{ 'DeepSeek 已配置' if ai_status.configured else '本地规则回退模式' }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="w-full max-w-md rounded-2xl border border-ink/[0.07] bg-white p-5 shadow-sm">
+      <div class="flex items-center justify-between gap-3 text-xs">
+        <span class="font-semibold text-ink/60">资料完整度</span>
+        <span class="font-bold text-moss-700">{{ completion }} / {{ completion_total }} 项</span>
+      </div>
+      <div class="profile-progress mt-2"><span style="width: {{ completion_percent }}%"></span></div>
+      <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-ink/40">
+        <span>技能 {{ skills|length }}</span><span>·</span>
+        <span>兴趣 {{ tracks|length }}</span><span>·</span>
+        <span>证书 {{ certificates|length }}</span><span>·</span>
+        <span>订阅 {{ subscriptions|length }}</span>
+      </div>
+      <p class="mt-2 text-xs leading-5 text-ink/40">
+        {% if missing_labels %}还差：{{ missing_labels|join('、') }}。补充后推荐理由会更具体。{% else %}资料已完整，AI 可以据此生成更有依据的推荐。{% endif %}
+      </p>
+      <a href="{{ url_for('recommendations.index') }}" class="btn btn-primary mt-4 w-full">生成 AI 推荐</a>
+    </div>
+  </div>
+
+  <form method="post" action="{{ url_for('profile.index') }}" class="mt-5" id="profile-form" data-username="{{ current_user.username }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="profile_extended" value="1">
+
+    <div class="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+      <div class="space-y-4">
+        <section class="card p-5 sm:p-6">
+          <h2 class="text-base font-bold">基础信息</h2>
+          <p class="mt-1 text-xs leading-5 text-ink/40">让 AI 先知道你在什么阶段、来自什么专业。</p>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="display_name" class="label">显示名称</label>
+              <input id="display_name" name="display_name" type="text" value="{{ current_user.display_name or '' }}" maxlength="40" class="input" placeholder="例如：林晓">
+            </div>
+            <div>
+              <label for="major" class="label">专业</label>
+              <input id="major" name="major" type="text" value="{{ current_user.major or '' }}" maxlength="80" class="input" placeholder="例如：计算机科学与技术">
+            </div>
+          </div>
+          <fieldset class="mt-4">
+            <legend class="label">年级</legend>
+            <div class="flex flex-wrap gap-2">
+              {% for grade in grade_options %}
+                <label class="chip-option track-option chip cursor-pointer {{ 'chip-active' if current_user.grade == grade else '' }}">
+                  <input type="radio" name="grade" value="{{ grade }}" class="sr-only" {{ 'checked' if current_user.grade == grade else '' }}>
+                  <span>{{ grade }}</span>
+                </label>
+              {% endfor %}
+              <label class="chip-option track-option chip cursor-pointer {{ 'chip-active' if not current_user.grade else '' }}">
+                <input type="radio" name="grade" value="" class="sr-only" {{ 'checked' if not current_user.grade else '' }}>
+                <span>暂不填写</span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="card p-5 sm:p-6">
+          <h2 class="text-base font-bold">能力与经历</h2>
+          <p class="mt-1 text-xs leading-5 text-ink/40">技能、证书和真实做过的项目，会直接影响推荐理由的质量。</p>
+
+          <div class="profile-tag-editor mt-4 rounded-2xl border border-ink/[0.07] bg-canvas/50 p-3">
+            <div class="flex items-center justify-between gap-3">
+              <label for="skill-input" class="label">技能标签</label>
+              <span class="text-[11px] text-ink/35">最多 12 个</span>
+            </div>
+            <div id="skill-tags" class="flex flex-wrap items-center gap-2">
+              {% for skill in skills %}
+                <span class="chip" data-skill="{{ skill }}">{{ skill }}<button type="button" class="skill-remove ml-1 text-ink/35 hover:text-ink" aria-label="移除 {{ skill }}">×</button></span>
+              {% else %}
+                <span id="skill-empty" class="text-xs text-ink/35">还没有技能标签，从下面的建议里点选或自己输入。</span>
+              {% endfor %}
+            </div>
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input id="skill-input" type="text" class="input" placeholder="输入技能后按回车，例如：Python" autocomplete="off">
+              <button type="button" id="skill-add-button" class="btn btn-secondary shrink-0">添加技能</button>
+            </div>
+            <input id="skills" name="skills" type="hidden" value="{{ skills_text }}">
+          </div>
+          <div class="mt-3 flex flex-wrap gap-1.5">
+            {% for skill in ['Python', '数据分析', '机器学习', 'Flask', 'SQL', '产品设计', '视觉设计', '品牌设计', '文案写作', '机器人', '嵌入式', '数学建模', '论文写作'] %}
+              <button type="button" class="skill-suggestion rounded-md bg-ink/[0.035] px-2 py-1 text-[11px] text-ink/50 transition hover:bg-moss-50 hover:text-moss-700" data-value="{{ skill }}">+ {{ skill }}</button>
+            {% endfor %}
+          </div>
+
+          <div class="mt-4">
+            <label for="certificates" class="label">证书与奖项 <span class="font-normal text-ink/35">（用逗号或顿号分隔）</span></label>
+            <input id="certificates" name="certificates" type="text" value="{{ certificates_text }}" class="input" placeholder="CET-6、计算机二级、校级数学建模三等奖">
+          </div>
+
+          <div class="mt-4">
+            <label for="experience" class="label">竞赛与项目经历</label>
+            <textarea id="experience" name="experience" rows="4" class="input" placeholder="例如：参加过校级数学建模竞赛，负责数据清洗与 Python 建模；完成过一个 Flask 项目。">{{ experience }}</textarea>
+            <p class="mt-2 text-xs leading-5 text-ink/40">写清楚做过什么、承担什么角色、用过什么工具即可，不需要写成长篇简历。</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="space-y-4">
+        <section class="card p-5 sm:p-6">
+          <h2 class="text-base font-bold">参赛偏好</h2>
+          <p class="mt-1 text-xs leading-5 text-ink/40">告诉 AI 你想从比赛中获得什么，以及你能投入多少时间和怎样的团队形式。</p>
+
+          <fieldset class="mt-4">
+            <legend class="label">参赛目标</legend>
+            <div class="flex flex-wrap gap-2">
+              {% for goal in goal_options %}
+                <label class="chip-option chip cursor-pointer {{ 'chip-active' if goal in selected_goals else '' }}">
+                  <input type="checkbox" name="competition_goals" value="{{ goal }}" class="sr-only" {{ 'checked' if goal in selected_goals else '' }}>
+                  <span>{{ goal }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <fieldset class="mt-4">
+            <legend class="label">期望赛事级别</legend>
+            <div class="flex flex-wrap gap-2">
+              {% for level in level_options %}
+                <label class="chip-option chip cursor-pointer {{ 'chip-active' if level in selected_levels else '' }}">
+                  <input type="checkbox" name="preferred_levels" value="{{ level }}" class="sr-only" {{ 'checked' if level in selected_levels else '' }}>
+                  <span>{{ level }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="weekly_hours" class="label">每周可投入时间</label>
+              <select id="weekly_hours" name="weekly_hours" class="input">
+                <option value="">请选择</option>
+                {% for option in weekly_hours_options %}
+                  <option value="{{ option }}" {{ 'selected' if weekly_hours == option else '' }}>{{ option }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label for="team_preference" class="label">组队偏好</label>
+              <select id="team_preference" name="team_preference" class="input">
+                <option value="">请选择</option>
+                {% for option in team_preference_options %}
+                  <option value="{{ option }}" {{ 'selected' if team_preference == option else '' }}>{{ option }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <fieldset class="mt-4">
+            <legend class="label">兴趣赛道 <span class="font-normal text-ink/35">（可多选）</span></legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              {% for track in track_options %}
+                <label class="chip-option track-option chip cursor-pointer justify-center {{ 'chip-active' if track in selected_tracks else '' }}">
+                  <input type="checkbox" name="interest_tracks" value="{{ track }}" class="sr-only" {{ 'checked' if track in selected_tracks else '' }}>
+                  <span>{{ track }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <div class="mt-4">
+            <label for="custom_tracks" class="label">补充兴趣方向</label>
+            <input id="custom_tracks" name="custom_tracks" type="text" value="{{ custom_tracks }}" class="input" placeholder="例如：金融科技、教育科技、跨境电商">
+          </div>
+        </section>
+
+        <section class="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <p class="max-w-xs text-[11px] leading-5 text-ink/35">系统不会向模型发送账号、密码或邮箱。保存后下一次生成推荐会读取新的画像。</p>
+          <button type="submit" class="btn btn-primary" data-loading-text="正在保存…">保存画像</button>
+        </section>
+      </div>
+    </div>
+  </form>
+
+  <section class="card mt-4 p-5 sm:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/35">Subscriptions</p>
+        <h2 class="mt-1 text-base font-bold">我的订阅</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="rounded-full bg-moss-50 px-2.5 py-1 text-xs font-semibold text-moss-700">{{ subscriptions|length }}</span>
+        <a href="{{ url_for('notifications.index') }}" class="text-xs font-medium text-moss-700 hover:text-moss-800">查看通知中心</a>
+      </div>
+    </div>
+    <div class="mt-4 grid gap-2 sm:grid-cols-2">
+      {% for comp in subscriptions %}
+        <a href="{{ url_for('competitions.detail', competition_id=comp.id) }}" class="block rounded-xl border border-ink/[0.06] p-3 transition hover:border-moss-200 hover:bg-moss-50/40">
+          <p class="line-clamp-2 text-sm font-semibold leading-5">{{ comp.title }}</p>
+          <p class="mt-1 text-[11px] text-ink/40">{{ comp.registration_deadline|format_short_datetime }} 截止</p>
+        </a>
+      {% else %}
+        <div class="rounded-xl border border-dashed border-ink/10 px-3 py-6 text-center text-xs text-ink/35 sm:col-span-2">还没有订阅赛事</div>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{# 429 页面：登录、注册、爬虫或 AI 生成触发限流。 #}
+{% extends "base.html" %}
+{% block title %}操作过于频繁 · 赛知 CampusComp AI{% endblock %}
+{% block content %}
+  <div class="panel mx-auto max-w-2xl py-16 text-center">
+    <p class="text-7xl font-black tracking-tighter text-moss-200">{{ code }}</p>
+    <h1 class="mt-4 text-2xl font-bold">{{ title }}</h1>
+    <p class="mt-3 text-sm text-ink/50">{{ message }}</p>
+    <p class="mt-2 text-xs text-ink/35">当前服务使用单进程内存限流；稍等片刻后重试即可。</p>
+    <div class="mt-7 flex justify-center gap-3">
+      <a href="{{ url_for('main.index') }}" class="btn btn-primary">返回首页</a>
+      {% if not current_user %}<a href="{{ url_for('auth.login') }}" class="btn btn-secondary">去登录</a>{% endif %}
+    </div>
+  </div>
+{% endblock %}

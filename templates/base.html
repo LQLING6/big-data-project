@@ -1,0 +1,168 @@
+{#
+  基础布局：
+  - 顶部导航、登录状态、未读通知角标
+  - 统一提示消息
+  - 页面内容插槽 block content
+  - 页脚说明课程数据链路
+#}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="赛知 CampusComp AI：大学生竞赛通知聚合与 AI 个性化推荐平台。">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}赛知 CampusComp AI{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block head %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-white">跳到主要内容</a>
+  {% set ep = request.endpoint or '' %}
+
+  <header class="sticky top-0 z-40 border-b border-ink/[0.06] bg-canvas/85 backdrop-blur-xl">
+    <div class="container-page">
+      <div class="flex h-16 items-center justify-between gap-4">
+        <a href="{{ url_for('main.index') }}" class="flex shrink-0 items-center gap-3" aria-label="赛知首页">
+          <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" class="h-9 w-9 rounded-xl shadow-sm">
+          <span class="leading-none">
+            <span class="block text-[17px] font-bold tracking-tight">赛知</span>
+            <span class="mt-1 block text-[9px] font-semibold uppercase tracking-[0.22em] text-ink/35">CampusComp AI</span>
+          </span>
+        </a>
+
+        <!-- 桌面导航 -->
+        <nav class="hidden items-center gap-1 lg:flex" aria-label="主导航">
+          <a href="{{ url_for('main.index') }}" class="{{ 'nav-link-active' if ep == 'main.index' else 'nav-link' }}">首页</a>
+          <a href="{{ url_for('competitions.index') }}" class="{{ 'nav-link-active' if ep.startswith('competitions.') else 'nav-link' }}">赛事广场</a>
+          <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep.startswith('recommendations.') else 'nav-link' }}">AI 推荐</a>
+          <a href="{{ url_for('notifications.index') }}" class="{{ 'nav-link-active' if ep.startswith('notifications.') else 'nav-link' }}">
+            通知
+            {% if unread_count %}<span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{{ unread_count }}</span>{% endif %}
+          </a>
+          <a href="{{ url_for('profile.index') }}" class="{{ 'nav-link-active' if ep.startswith('profile.') else 'nav-link' }}">我的画像</a>
+          {% if current_user and current_user.role == 'admin' %}
+            <a href="{{ url_for('admin.dashboard') }}" class="{{ 'nav-link-active' if ep.startswith('admin.') else 'nav-link' }}">管理后台</a>
+          {% endif %}
+        </nav>
+
+        <div class="hidden items-center gap-2 lg:flex">
+          {% if current_user %}
+            <a href="{{ url_for('notifications.index') }}" class="relative rounded-full p-2.5 text-ink/55 transition hover:bg-white hover:text-moss-700" aria-label="查看通知">
+              <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 8.5h18C21 15 18 15 18 8Z"></path><path d="M10 20h4"></path>
+              </svg>
+              {% if unread_count %}<span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-canvas"></span>{% endif %}
+            </a>
+            <div class="mx-1 h-6 w-px bg-ink/10"></div>
+            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-moss-600 text-xs font-bold text-white">{{ (current_user.display_name or current_user.username)[:1] }}</span>
+            <span class="max-w-24 truncate text-sm font-medium text-ink/70">{{ current_user.display_name or current_user.username }}</span>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="rounded-full px-3 py-2 text-xs font-medium text-ink/45 transition hover:bg-white hover:text-ink">退出</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('auth.login') }}" class="btn btn-ghost btn-sm">登录</a>
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">创建账号</a>
+          {% endif %}
+        </div>
+
+        <button id="mobile-menu-button" type="button" class="rounded-full p-2 text-ink/65 transition hover:bg-white lg:hidden" aria-label="打开导航" aria-controls="mobile-menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 移动端导航 -->
+    <div id="mobile-menu" class="hidden border-t border-ink/5 bg-canvas px-4 pb-5 pt-3 lg:hidden">
+      <nav class="container-page flex flex-col gap-1" aria-label="移动端导航">
+        <a href="{{ url_for('main.index') }}" class="{{ 'nav-link-active' if ep == 'main.index' else 'nav-link' }}">首页</a>
+        <a href="{{ url_for('competitions.index') }}" class="{{ 'nav-link-active' if ep.startswith('competitions.') else 'nav-link' }}">赛事广场</a>
+        <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep.startswith('recommendations.') else 'nav-link' }}">AI 推荐</a>
+        <a href="{{ url_for('notifications.index') }}" class="{{ 'nav-link-active' if ep.startswith('notifications.') else 'nav-link' }}">
+          通知{% if unread_count %} <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] leading-none text-white">{{ unread_count }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('profile.index') }}" class="{{ 'nav-link-active' if ep.startswith('profile.') else 'nav-link' }}">我的画像</a>
+        {% if current_user and current_user.role == 'admin' %}
+          <a href="{{ url_for('admin.dashboard') }}" class="{{ 'nav-link-active' if ep.startswith('admin.') else 'nav-link' }}">管理后台</a>
+        {% endif %}
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/5 pt-3">
+          {% if current_user %}
+            <span class="mr-auto text-sm text-ink/55">已登录：{{ current_user.display_name or current_user.username }}</span>
+            <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-secondary btn-sm">退出登录</button></form>
+          {% else %}
+            <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-sm">登录</a>
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">创建账号</a>
+          {% endif %}
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="container-page pt-5">
+        <div class="space-y-2" aria-live="polite">
+          {% for category, message in messages %}
+            {% set tone = {
+              'success': 'border-moss-200 bg-moss-50 text-moss-800',
+              'error': 'border-red-200 bg-red-50 text-red-700',
+              'warning': 'border-amber-200 bg-amber-50 text-amber-800',
+              'info': 'border-sky-200 bg-sky-50 text-sky-800'
+            }.get(category, 'border-ink/10 bg-white text-ink/70') %}
+            <div class="flash-message flex items-start gap-3 rounded-xl border px-4 py-3 text-sm {{ tone }}" role="status">
+              <span class="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-current opacity-60"></span>
+              <p class="flex-1">{{ message }}</p>
+              <button type="button" class="flash-close -mr-1 rounded p-1 text-current/50 transition hover:bg-black/5 hover:text-current" aria-label="关闭提示">×</button>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main id="main-content" class="container-page pb-16 pt-8 sm:pt-10">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="border-t border-ink/[0.06] bg-white/55">
+    <div class="container-page grid gap-8 py-10 md:grid-cols-[1.4fr_1fr_1fr]">
+      <div>
+        <a href="{{ url_for('main.index') }}" class="inline-flex items-center gap-2.5">
+          <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" class="h-8 w-8 rounded-lg">
+          <span class="font-bold tracking-tight">赛知 CampusComp AI</span>
+        </a>
+        <p class="mt-3 max-w-sm text-sm leading-6 text-ink/50">从公开通知采集、清洗入库，到学生画像与 AI 个性化推荐，完整展示校园竞赛信息智能化的链路。</p>
+        <p class="mt-4 text-xs text-ink/35">数据以官方通知为准</p>
+      </div>
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-ink/35">探索</p>
+        <div class="mt-3 flex flex-col gap-2 text-sm text-ink/60">
+          <a href="{{ url_for('competitions.index') }}" class="hover:text-moss-700">赛事广场</a>
+          <a href="{{ url_for('recommendations.index') }}" class="hover:text-moss-700">AI 个性化推荐</a>
+          <a href="{{ url_for('profile.index') }}" class="hover:text-moss-700">完善学生画像</a>
+        </div>
+      </div>
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-ink/35">项目说明</p>
+        <div class="mt-3 flex flex-col gap-2 text-sm text-ink/60">
+          <span>Flask + SQLite</span>
+          <span>BeautifulSoup / 可选 Playwright</span>
+          <span>OpenAI 兼容接口 · DeepSeek</span>
+          <span>Jinja2 + Tailwind CSS</span>
+        </div>
+      </div>
+    </div>
+    <div class="border-t border-ink/[0.05]">
+      <div class="container-page flex flex-col gap-1 py-4 text-xs text-ink/30 sm:flex-row sm:items-center sm:justify-between">
+        <span>© {{ current_year }} 赛知 CampusComp AI · 大学生竞赛通知聚合与智能推荐</span>
+        <span>赛事信息与 AI 推荐仅供参考，请以官方通知为准。</span>
+      </div>
+    </div>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

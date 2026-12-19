@@ -1,0 +1,63 @@
+{# 共享组件：状态徽章 + 赛事卡片。页面导入时使用 with context，宏才能读取当前用户和请求路径。 #}
+{% macro status_badge(comp) -%}
+  {% set state = comp|deadline_state %}
+  {% if state.tone == 'open' %}
+    <span class="badge bg-moss-50 text-moss-700 ring-moss-600/15"><span class="h-1.5 w-1.5 rounded-full bg-moss-500"></span>{{ state.label }}</span>
+  {% elif state.tone == 'closing' %}
+    <span class="badge bg-amber-50 text-amber-700 ring-amber-600/15"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>{{ state.label }}</span>
+  {% elif state.tone == 'closed' %}
+    <span class="badge bg-stone-100 text-stone-500 ring-stone-500/10"><span class="h-1.5 w-1.5 rounded-full bg-stone-400"></span>{{ state.label }}</span>
+  {% elif state.tone == 'soon' %}
+    <span class="badge bg-sky-50 text-sky-700 ring-sky-600/15"><span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span>{{ state.label }}</span>
+  {% else %}
+    <span class="badge bg-stone-100 text-stone-500 ring-stone-500/10"><span class="h-1.5 w-1.5 rounded-full bg-stone-400"></span>{{ state.label }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro competition_card(comp, subscribed_ids) -%}
+  {% set comp_tags = comp.tags|json_list %}
+  <article class="card group flex h-full flex-col p-5 transition duration-300 hover:-translate-y-0.5 hover:border-moss-200 hover:shadow-[0_24px_55px_-32px_rgba(24,37,31,0.45)]">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">{{ comp.category }}</span>
+        {% if comp.is_demo %}<span class="rounded-full border border-dashed border-ink/15 px-2 py-1 text-[10px] text-ink/40">示例</span>{% endif %}
+      </div>
+      {{ status_badge(comp) }}
+    </div>
+    <h3 class="mt-4 text-lg font-semibold leading-snug tracking-tight text-ink">
+      <a href="{{ url_for('competitions.detail', competition_id=comp.id) }}" class="transition group-hover:text-moss-700">{{ comp.title }}</a>
+    </h3>
+    <p class="mt-2 text-xs text-ink/45">{{ comp.organizer or '主办方未注明' }}</p>
+    <p class="mt-3 line-clamp-3 text-sm leading-6 text-ink/60">{{ comp.summary or '这条赛事暂时没有简介，点击详情查看原始来源。' }}</p>
+    <div class="mt-4 flex items-center gap-2 text-sm font-medium text-ink/70">
+      <svg viewBox="0 0 24 24" class="h-4 w-4 text-moss-500" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect>
+        <path d="M8 3v4M16 3v4M3.5 10h17"></path>
+      </svg>
+      <span>截止：{{ (comp.registration_deadline|format_datetime) if comp.registration_deadline else '时间待定' }}</span>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-1.5">
+      {% for tag in comp_tags[:3] %}
+        <span class="rounded-md bg-ink/[0.035] px-2 py-1 text-[11px] text-ink/50">#{{ tag }}</span>
+      {% endfor %}
+    </div>
+    <div class="mt-auto flex items-center gap-2 pt-5">
+      <a href="{{ url_for('competitions.detail', competition_id=comp.id) }}" class="btn btn-primary btn-sm flex-1">查看详情</a>
+      {% if current_user %}
+        <form method="post" action="{{ url_for('competitions.toggle_subscription', competition_id=comp.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+          <button type="submit" class="btn btn-sm {{ 'btn-soft' if comp.id in subscribed_ids else 'btn-secondary' }}">
+            {% if comp.id in subscribed_ids %}
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4.2 4.2L19 6.5"></path></svg>已订阅
+            {% else %}
+              订阅
+            {% endif %}
+          </button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}" class="btn btn-secondary btn-sm">登录订阅</a>
+      {% endif %}
+    </div>
+  </article>
+{%- endmacro %}

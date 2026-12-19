@@ -1,0 +1,13 @@
+{
+  "name": "campuscomp-flask",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tailwind CSS build helper for the Flask course demo",
+  "scripts": {
+    "css:build": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --minify",
+    "css:watch": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}

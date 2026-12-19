@@ -1,1 +1,0 @@
-"""CampusComp AI teaching starter."""

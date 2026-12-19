@@ -1,0 +1,27 @@
+/* 我的画像：完整度条和标签编辑器。 */
+.profile-progress {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(24, 37, 31, 0.06);
+}
+
+.profile-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4b8f5c;
+}
+
+.profile-tag-editor:focus-within {
+  border-color: rgba(109, 173, 124, 0.7);
+  box-shadow: 0 0 0 4px #e0efe2;
+}
+
+.skill-remove {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 0 0 0.25rem;
+}

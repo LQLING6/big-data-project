@@ -1,0 +1,246 @@
+{# 首页：产品介绍、流程展示、近期赛事和 AI 推荐入口。 #}
+{% extends "base.html" %}
+{% from "_macros.html" import competition_card with context %}
+{% block title %}赛知 CampusComp AI · 大学生竞赛通知聚合与智能推荐{% endblock %}
+
+{% block content %}
+  <!-- Hero：左侧价值主张与搜索，右侧展示完整数据链路状态 -->
+  <section class="relative overflow-hidden rounded-[2rem] bg-ink text-white shadow-[0_32px_80px_-42px_rgba(24,37,31,0.8)]">
+    <div class="hero-grid pointer-events-none absolute inset-0 opacity-60"></div>
+    <div class="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-moss-500/30 blur-3xl"></div>
+    <div class="pointer-events-none absolute -bottom-36 left-1/3 h-80 w-80 rounded-full bg-sand-400/20 blur-3xl"></div>
+    <div class="relative grid gap-10 px-6 py-10 sm:px-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-14 lg:py-16">
+      <div>
+        <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-sand-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-sand-300"></span>
+          Campus Competition Intelligence
+        </span>
+        <h1 class="mt-6 max-w-2xl text-4xl font-bold leading-[1.15] tracking-tight sm:text-5xl lg:text-[3.55rem]">
+          把下一场值得参加的竞赛，<span class="text-sand-200">提前放进你的日程。</span>
+        </h1>
+        <p class="mt-5 max-w-xl text-base leading-7 text-white/55">
+          从公开通知页面自动采集信息，清洗为结构化赛事，再结合年级、专业、技能与兴趣赛道，生成有依据、可缓存的 AI 个性化推荐。
+        </p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href="{{ url_for('competitions.index') }}" class="btn btn-light">探索赛事广场
+            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          </a>
+          <a href="{{ url_for('recommendations.index') }}" class="btn border border-white/15 bg-white/[0.05] text-white hover:border-white/30 hover:bg-white/10">
+            <svg viewBox="0 0 24 24" class="h-4 w-4 text-sand-200" fill="currentColor" aria-hidden="true"><path d="m12 2 1.55 5.1L19 9l-5.45 1.9L12 16l-1.55-5.1L5 9l5.45-1.9L12 2Zm6.4 12 .9 2.9 2.7.9-2.7.9-.9 2.9-.9-2.9-2.7-.9 2.7-.9.9-2.9Z"></path></svg>
+            生成我的 AI 推荐
+          </a>
+        </div>
+
+        <!-- 搜索框：把查询参数传给赛事列表页 -->
+        <form action="{{ url_for('competitions.index') }}" method="get" class="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-2 sm:flex-row">
+          <label for="home-search" class="sr-only">搜索赛事名称、主办方或标签</label>
+          <div class="flex flex-1 items-center gap-2 rounded-xl bg-white px-3.5">
+            <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-ink/35" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+            <input id="home-search" name="q" type="search" placeholder="搜索赛事名称、主办方、技能关键词" class="h-11 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink/35">
+          </div>
+          <button type="submit" class="btn btn-primary">搜索赛事</button>
+        </form>
+        <div class="mt-4 flex flex-wrap items-center gap-2 text-xs text-white/40">
+          <span>热门方向</span>
+          {% for category in categories[:5] %}
+            <a href="{{ url_for('competitions.index', category=category) }}" class="rounded-full border border-white/10 px-2.5 py-1 text-white/60 transition hover:border-sand-300/50 hover:text-sand-200">{{ category }}</a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- 右侧：数据链路状态卡，不放虚构推荐内容 -->
+      <div class="relative flex items-center justify-center lg:justify-end">
+        <div class="w-full max-w-md rotate-1 rounded-[1.75rem] border border-white/10 bg-white/[0.07] p-3 backdrop-blur-sm transition duration-500 hover:rotate-0">
+          <div class="rounded-[1.35rem] bg-[#F8FAF6] p-5 text-ink shadow-2xl">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-moss-600">Live overview</p>
+                <h2 class="mt-1 text-lg font-bold tracking-tight">数据链路总览</h2>
+              </div>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-moss-50 px-2.5 py-1 text-[11px] font-semibold text-moss-700">
+                <span class="h-1.5 w-1.5 rounded-full bg-moss-500"></span>运行中
+              </span>
+            </div>
+            <div class="mt-5 space-y-2.5">
+              <div class="flex items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white p-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16v12H4zM8 7V4h8v3M8 12h8M8 16h5"></path></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold">多来源爬虫</p>
+                  <p class="mt-0.5 text-[11px] text-ink/40">请求头 UA · 请求间隔 · robots 检查</p>
+                </div>
+                <span class="text-sm font-bold text-ink">{{ source_count }}</span>
+                <span class="text-[10px] text-ink/35">启用来源</span>
+              </div>
+              <div class="flex items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white p-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.8"></ellipse><path d="M5 5.5v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6M5 11.5v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"></path></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold">清洗入库</p>
+                  <p class="mt-0.5 text-[11px] text-ink/40">详情链接去重 · 分类标签 · SQLite</p>
+                </div>
+                <span class="text-sm font-bold text-ink">{{ stats.total_competitions }}</span>
+                <span class="text-[10px] text-ink/35">赛事</span>
+              </div>
+              <div class="flex items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white p-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.2"></circle><path d="M5 20c.8-3.2 3.5-5 7-5s6.2 1.8 7 5"></path></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold">学生画像</p>
+                  <p class="mt-0.5 text-[11px] text-ink/40">年级 · 专业 · 技能 · 兴趣赛道</p>
+                </div>
+                <span class="text-sm font-bold text-ink">4</span>
+                <span class="text-[10px] text-ink/35">维度</span>
+              </div>
+              <div class="flex items-center gap-3 rounded-2xl border border-moss-200 bg-moss-50/70 p-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-moss-700 shadow-sm">
+                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4L12 3Zm6 11 .8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14Z"></path></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-semibold text-moss-800">AI 个性化推荐</p>
+                  <p class="mt-0.5 text-[11px] text-moss-600">{{ 'DeepSeek 已配置' if ai_status.configured else '本地规则回退可用' }} · 结果缓存</p>
+                </div>
+                <a href="{{ url_for('recommendations.index') }}" class="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-moss-700 shadow-sm transition hover:bg-moss-100">体验</a>
+              </div>
+            </div>
+            <div class="mt-4 flex items-center justify-between border-t border-ink/5 pt-3 text-[10px] text-ink/35">
+              <span>Flask · SQLite · Jinja2 · Tailwind</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 关键数字 -->
+  <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="panel flex items-center justify-between">
+      <div><p class="text-xs text-ink/40">已入库赛事</p><p class="mt-1 text-3xl font-bold tracking-tight">{{ stats.total_competitions }}</p></div>
+      <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-moss-50 text-moss-700"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg></span>
+    </div>
+    <div class="panel flex items-center justify-between">
+      <div><p class="text-xs text-ink/40">覆盖分类</p><p class="mt-1 text-3xl font-bold tracking-tight">{{ stats.categories }}</p></div>
+      <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-50 text-sky-700"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h6v6H4zM14 6h6v6h-6zM4 16h6v4H4zM14 16h6v4h-6z"></path></svg></span>
+    </div>
+    <div class="panel flex items-center justify-between">
+      <div><p class="text-xs text-ink/40">尚未截止</p><p class="mt-1 text-3xl font-bold tracking-tight">{{ stats.upcoming }}</p></div>
+      <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v5l3 2"></path></svg></span>
+    </div>
+    <div class="panel flex items-center justify-between">
+      <div><p class="text-xs text-ink/40">启用的采集来源</p><p class="mt-1 text-3xl font-bold tracking-tight">{{ source_count }}</p></div>
+      <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-700"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 8.5C5 6.6 8.1 5 12 5s7 1.6 7 3.5S15.9 12 12 12 5 10.4 5 8.5ZM5 8.5v7c0 1.9 3.1 3.5 7 3.5s7-1.6 7-3.5v-7"></path></svg></span>
+    </div>
+  </section>
+
+  <!-- 近期赛事 -->
+  <section class="mt-14">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <span class="eyebrow">Upcoming opportunities</span>
+        <h2 class="section-title mt-2">近期值得关注的赛事</h2>
+        <p class="mt-2 text-sm text-ink/50">已按截止时间排序，先看仍在开放的赛事。</p>
+      </div>
+      <a href="{{ url_for('competitions.index') }}" class="btn btn-secondary btn-sm">查看全部赛事
+        <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+      </a>
+    </div>
+    {% if upcoming %}
+      <div class="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {% for comp in upcoming[:6] %}
+          {{ competition_card(comp, subscribed_ids) }}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="panel mt-6 py-14 text-center">
+        <p class="font-medium text-ink/70">当前还没有赛事。</p>
+        <p class="mt-2 text-sm text-ink/45">管理员登录后，到“管理后台”点击“手动启动爬虫”即可采集赛事数据。</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <!-- AI 推荐区：有缓存时展示已有推荐，否则展示入口 -->
+  <section class="mt-14 grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
+    <div class="relative overflow-hidden rounded-[1.75rem] bg-moss-900 p-7 text-white">
+      <div class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-moss-400/25 blur-3xl"></div>
+      <span class="eyebrow text-sand-200">AI matching</span>
+      <h2 class="mt-3 text-2xl font-bold leading-tight tracking-tight">不是“猜你喜欢”，<br>而是基于画像的证据化匹配。</h2>
+          <p class="mt-4 text-sm leading-6 text-white/55">系统读取你的年级、专业、技能、兴趣赛道、参赛目标、经历与参赛偏好，与赛事分类、标签、摘要和截止时间一起交给模型，输出赛事 id、匹配度和推荐理由，并缓存结果。</p>
+      <div class="mt-6 flex flex-wrap gap-2 text-xs text-white/50">
+        <span class="rounded-full border border-white/10 px-3 py-1.5">画像输入</span>
+        <span class="rounded-full border border-white/10 px-3 py-1.5">JSON 输出校验</span>
+        <span class="rounded-full border border-white/10 px-3 py-1.5">本地规则回退</span>
+      </div>
+      <a href="{{ url_for('recommendations.index') }}" class="btn btn-light mt-7">打开 AI 推荐页
+        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+      </a>
+    </div>
+    <div class="panel flex flex-col justify-center">
+      {% if home_recommendations %}
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <span class="eyebrow">For you</span>
+            <h3 class="mt-2 text-xl font-bold tracking-tight">最近一次 AI 推荐</h3>
+          </div>
+          {% if home_cache %}<span class="text-xs text-ink/35">{{ home_cache.created_at|format_short_datetime }} 生成</span>{% endif %}
+        </div>
+        <div class="mt-5 space-y-3">
+          {% for item in home_recommendations %}
+            <a href="{{ url_for('competitions.detail', competition_id=item.competition.id) }}" class="block rounded-2xl border border-ink/[0.06] bg-canvas/60 p-4 transition hover:border-moss-200 hover:bg-moss-50/40">
+              <div class="flex items-start justify-between gap-3">
+                <p class="font-semibold leading-6">{{ item.competition.title }}</p>
+                <span class="shrink-0 rounded-full bg-moss-600 px-2.5 py-1 text-xs font-bold text-white">{{ item.match_score }}%</span>
+              </div>
+              <p class="mt-2 line-clamp-2 text-sm leading-6 text-ink/55">{{ item.reason }}</p>
+              <p class="mt-2 text-[11px] text-ink/35">{{ item.competition.source_name }} · {{ item.competition.organizer }}</p>
+            </a>
+          {% endfor %}
+        </div>
+      {% elif current_user %}
+        <div class="py-4">
+          <span class="eyebrow">Ready when you are</span>
+          <h3 class="mt-3 text-2xl font-bold tracking-tight">还没有生成推荐</h3>
+          <p class="mt-3 max-w-lg text-sm leading-6 text-ink/55">先把画像补充完整，然后到 AI 推荐页点击“生成推荐”。结果会缓存，重复打开不必反复请求模型。</p>
+          <a href="{{ url_for('recommendations.index') }}" class="btn btn-primary mt-6">去生成推荐</a>
+        </div>
+      {% else %}
+        <div class="py-4">
+          <span class="eyebrow">Personalized for students</span>
+          <h3 class="mt-3 text-2xl font-bold tracking-tight">登录后生成你的匹配结果</h3>
+          <p class="mt-3 max-w-lg text-sm leading-6 text-ink/55">先保存专业、技能与兴趣赛道，再用 AI 推荐查看你与每项赛事之间的匹配理由。</p>
+          <div class="mt-6 flex gap-3">
+            <a href="{{ url_for('auth.login') }}" class="btn btn-primary">登录体验账号</a>
+            <a href="{{ url_for('auth.register') }}" class="btn btn-secondary">创建新账号</a>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 数据链路讲解 -->
+  <section class="mt-16">
+    <div class="text-center">
+      <span class="eyebrow">How it works</span>
+      <h2 class="section-title mt-2">从网页到个性化推荐的四步闭环</h2>
+      <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-ink/50">这是平台的主线：每一层都有独立代码位置，数据逐层流向下游页面。</p>
+    </div>
+    <div class="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {% set steps = [
+        ('01', '多来源爬虫', '读取 sources.json 的站点配置，按请求头和请求间隔访问公开页面，解析列表与详情。', 'bg-sky-50 text-sky-700'),
+        ('02', '清洗入库', '去空格、统一日期、推断分类和标签，使用 detail_url 唯一键过滤重复并保存原始抓取记录。', 'bg-amber-50 text-amber-700'),
+        ('03', '学生画像', '记录年级、专业、技能与兴趣赛道；保存后作为推荐 Prompt 的个人上下文。', 'bg-violet-50 text-violet-700'),
+        ('04', 'AI 推荐', '调用 OpenAI 兼容模型，校验返回的赛事 id 和理由，写入推荐缓存；异常时回退本地规则。', 'bg-moss-50 text-moss-700')
+      ] %}
+      {% for number, title, text, tone in steps %}
+        <div class="panel relative overflow-hidden">
+          <span class="flex h-10 w-10 items-center justify-center rounded-2xl text-xs font-bold {{ tone }}">{{ number }}</span>
+          <h3 class="mt-4 text-base font-bold">{{ title }}</h3>
+          <p class="mt-2 text-sm leading-6 text-ink/55">{{ text }}</p>
+          <span class="pointer-events-none absolute -bottom-5 -right-2 text-7xl font-black text-ink/[0.025]">{{ number }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}
