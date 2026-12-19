@@ -30,8 +30,13 @@
 | PATCH `/admin/competitions/{competition_id}/deadline` | 管理员，演示模式下的合成赛事 | 整数赛事 ID、`precision`、`reason`、相应时间字段 | 更新后的赛事对象，含新 `version` |
 | GET `/admin/emails` | 管理员 | 可选整数 `limit`，默认 50 | 按创建时间降序的邮件投递记录数组 |
 | POST `/admin/emails/{email_id}/retry` | 管理员 | 整数邮件记录 ID | `message`，确认记录已重新置为待处理 |
+| GET `/admin/reviews` | 管理员 | 查询参数 `status`：`pending`、`approved`、`rejected`、`superseded`、`all`，默认 `pending` | 审核摘要数组 |
+| GET `/admin/reviews/{review_id}` | 管理员 | 整数审核记录 ID | 待审通知、当前公开快照、字段证据对照和修正记录 |
+| POST `/admin/reviews/{review_id}/approve` | 管理员 | 审核记录 ID、`reason` | 批准结果、赛事版本和通知版本 |
+| POST `/admin/reviews/{review_id}/reject` | 管理员 | 审核记录 ID、`reason` | 驳回结果 |
+| POST `/admin/reviews/{review_id}/correct` | 管理员 | 审核记录 ID、`reason`、完整 `NormalizedNotice` | 新审核记录 ID，原记录标记为已替代 |
 
-上表各业务接口成功时返回 HTTP 200。`/health` 成功时返回 `status: "ok"`、当前 `demo_mode`、`ai_provider: "rules"` 和 `email_provider: "disabled"`。`/auth/login` 的用户名长度为 1–60，密码长度为 1–128，返回的 `user` 结构与 `GET /me` 一致。
+上表各业务接口成功时返回 HTTP 200。`POST /admin/reviews/{review_id}/approve` 只发布已核验版本：首次发布不增加草稿版本，已发布赛事的延期或修正发布会将 `competition.version` 加一并重排提醒计划；驳回只记录原因，不修改公开赛事。待审快照、审核操作者、操作时间、原因、通知版本和赛事版本均写入审计记录。管理员前端入口为“通知审核”页面。`/health` 成功时返回 `status: "ok"`、当前 `demo_mode`、`ai_provider: "rules"` 和 `email_provider: "disabled"`。`/auth/login` 的用户名长度为 1–60，密码长度为 1–128，返回的 `user` 结构与 `GET /me` 一致。
 
 ### 赛事浏览与时间
 
@@ -183,7 +188,7 @@ Invoke-RestMethod -Uri "$api/auth/logout" -Method Post -Headers $headers
 |---|---|
 | [组合筛选与提前量选择](tasks/TASK-01-A-frontend.md) | 从已有赛事和订阅字段派生视图，复用当前接口 |
 | [学生邮件偏好、正式投递及未知结果核查](tasks/TASK-02-B-email.md) | 管理员可查询和重置邮件记录，本地周期可模拟处理 |
-| [真实来源接入、核验和发布](tasks/TASK-03-C-source.md) | 已有网络策略和取证骨架，来源状态查询与合成数据演练可用 |
+| [真实来源接入、核验和发布](tasks/TASK-03-C-source.md) | 已有来源台账、受控网络策略、待审/发布接口和管理员审核页面；当前 0 个获准来源，普通运行不联网 |
 | [经核验的 AI 解释](tasks/TASK-04-D-ai.md) | `GET /me/recommendations` 提供规则结果和版本字段 |
 
 新增接口沿用 `/api/v1` 前缀。先确认请求、响应、权限及错误语义，再接入前端。
