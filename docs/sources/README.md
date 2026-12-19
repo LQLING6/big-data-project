@@ -20,6 +20,7 @@
 
 ## C 部分交付说明
 
+- [来源准入提案与 B 确认清单](source-admission-proposal.md)：候选来源比较、授权询问草稿和准入确认事项；
 - [C 部分运行手册与演示步骤](c-part-demo-runbook.md)：本地启动、审核后台演示、试评和截图清单；
 - [通知输入规范](notification-schema.md)：C02 字段、精度和缺失状态；
 - [受控来源运行](source-run-control.md)：C03 来源门禁、访问异常和暂停恢复；
