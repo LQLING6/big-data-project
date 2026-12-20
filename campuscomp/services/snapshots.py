@@ -21,6 +21,7 @@ SNAPSHOT_FIELD_LABELS = {
     "detail_url": "详情地址",
     "official_url": "官方链接",
     "detail_content": "详情正文",
+    "eligibility_json": "资格条件",
     "source_name": "来源名称",
     "source_url": "来源页面",
     "published_at": "发布时间",

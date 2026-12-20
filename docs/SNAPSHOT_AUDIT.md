@@ -17,7 +17,7 @@
 | `new_value` | 修改后的值 |
 | `source_url` | 用于核对的来源页面 |
 | `evidence_excerpt` | 证据摘要，最多保存 800 字 |
-| `evidence_source` | 证据来源：`detail_content / summary / raw_json` |
+| `evidence_source` | 证据来源：`detail_content / summary / raw_json / text` |
 | `created_at` | 记录时间 |
 
 ## 2. 写入规则
@@ -26,6 +26,7 @@
 - 每个变化字段单独保存一条记录，而不是整行重复保存；
 - 爬虫更新已有赛事时记录当前批次和 `crawl_item_id`；
 - 从已存详情正文补全字段时记录当前批次，`crawl_item_id` 可以为空；
+- 启动时资格回填也会记录 `eligibility_json` 变化，但此时没有抓取批次，`run_id` 为空；
 - `detail_content` 等长字段的值最多截断为 2000 字，避免快照表无限增长；
 - 快照写入不改变抓取状态，也不阻止自动发布。
 
@@ -33,7 +34,8 @@
 
 - `detail_content`：已保存的详情正文摘要；
 - `summary`：抓取摘要；
-- `raw_json`：解析后的候选字段 JSON。
+- `raw_json`：解析后的候选字段 JSON；
+- `text`：只有标题、摘要和正文联合文本可用时的兜底证据。
 
 如果后续需要“精确到原网页段落”的证据，应在解析器中增加字段级原文片段，而不是把 `raw_json` 当成完整原网页。
 
@@ -59,9 +61,10 @@
 尚未实现：
 
 - 人工审核发布和审核原因；
-- 完整通知版本模型；
-- 多截止项独立版本；
-- 自动发布拦截策略。
+- 自动发布拦截策略；
+- 将 `competition_snapshot` 与审核工作流合并为完整业务版本模型。
+
+多截止项由主线的 `deadline_change` 表单独记录变更，不在 `competition_snapshot` 中重复保存。
 
 ## 5. 验证
 
@@ -69,4 +72,4 @@
 python -m pytest -q tests/test_snapshot_audit.py
 ```
 
-当前全量测试结果：`122 passed`。
+当前全量测试结果：`125 passed`；浏览器 E2E：`1 passed`。

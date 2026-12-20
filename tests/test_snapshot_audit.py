@@ -7,6 +7,7 @@ from pathlib import Path
 
 from campuscomp.db import connect_db
 from campuscomp.services.data_quality import backfill_from_detail_content
+from campuscomp.services.eligibility import backfill_eligibility
 from campuscomp.services.snapshots import record_competition_snapshots
 from campuscomp.utils import now_iso
 
@@ -195,3 +196,49 @@ def test_snapshot_history_page_shows_field_diff_and_evidence(app_factory):
     assert "报名截止以官网通知为准" in history_text
     assert "summary" in history_text
 
+
+
+def test_backfill_eligibility_records_snapshot_without_batch(app_factory):
+    app = app_factory(SEED_DEMO=False)
+    connection = connect_db(app.config["DATABASE_PATH"])
+    try:
+        now = now_iso()
+        cursor = connection.execute(
+            "INSERT INTO competition "
+            "(title, organizer, detail_url, detail_content, eligibility_json, "
+            "source_name, source_url, fetched_at, is_demo, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+            (
+                "资格快照测试赛事",
+                "测试主办方",
+                "https://example.test/eligibility-snapshot",
+                "参赛资格：本科生，专业不限，3-5人团队。",
+                "{}",
+                "测试来源",
+                "https://example.test/source",
+                now,
+                now,
+                now,
+            ),
+        )
+        competition_id = int(cursor.lastrowid)
+        connection.commit()
+
+        updated = backfill_eligibility(connection)
+        connection.commit()
+        assert updated == 1
+
+        snapshot = connection.execute(
+            "SELECT * FROM competition_snapshot "
+            "WHERE competition_id = ? AND field_name = 'eligibility_json'",
+            (competition_id,),
+        ).fetchone()
+        assert snapshot is not None
+        assert snapshot["run_id"] is None
+        assert snapshot["crawl_item_id"] is None
+        assert snapshot["old_value"] == "{}"
+        assert snapshot["new_value"] != "{}"
+        assert snapshot["evidence_source"] == "detail_content"
+        assert "参赛资格" in snapshot["evidence_excerpt"]
+    finally:
+        connection.close()
