@@ -4,10 +4,13 @@ from __future__ import annotations
 from flask import (
     Blueprint,
     current_app,
+    flash,
     g,
     jsonify,
+    redirect,
     render_template,
     request,
+    url_for,
 )
 
 from ..db import get_db
@@ -15,6 +18,11 @@ from ..decorators import admin_required
 from ..services.catalog import all_competitions
 from ..services.crawler import CrawlBusy, start_crawl
 from ..services.data_quality import competition_quality_summary
+from ..services.outbox import (
+    email_provider_info,
+    outbox_summary,
+    process_outbox,
+)
 from ..services.scheduler import auto_crawl_status
 from ..services.sources import SourceConfigError, load_source_config
 
@@ -61,6 +69,8 @@ def dashboard():
             "ORDER BY ci.id DESC LIMIT 12"
         ).fetchall()
     ]
+    mail_summary = outbox_summary(db)
+    mail_provider = email_provider_info(current_app.config)
     return render_template(
         "admin/dashboard.html",
         sources=sources,
@@ -74,6 +84,8 @@ def dashboard():
         quality=quality,
         latest_logs=latest_logs,
         raw_items=raw_items,
+        outbox=mail_summary,
+        email_provider=mail_provider,
     )
 
 
@@ -131,3 +143,28 @@ def crawl_status_api(run_id: int):
         "message": run["message"],
         "logs": logs,
     })
+
+
+@bp.route("/admin/outbox/process", methods=["POST"])
+@admin_required
+def process_outbox_route():
+    """管理员手动触发一次 Outbox 投递；失败会写入 outbox.last_error，可再次重试。"""
+    db = get_db()
+    try:
+        result = process_outbox(db, current_app.config)
+    except Exception as exc:
+        current_app.logger.exception("处理邮件 Outbox 失败")
+        flash(f"邮件 Outbox 处理失败：{exc}", "error")
+        return redirect(url_for("admin.dashboard"))
+    db.commit()
+    if result.get("skipped_reason"):
+        flash(f"邮件通道未启用：{result['skipped_reason']}", "warning")
+    elif result["processed"]:
+        flash(
+            f"邮件 Outbox 处理完成：成功 {result['sent']} 封，"
+            f"待重试 {result['retried']} 封，失败 {result['failed']} 封。",
+            "success" if not result["failed"] else "warning",
+        )
+    else:
+        flash("当前没有到期的待发邮件。", "info")
+    return redirect(url_for("admin.dashboard"))

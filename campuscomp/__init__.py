@@ -15,8 +15,13 @@ from config import Config
 
 from .db import connect_db, database_path, get_db, init_app as init_db_hooks, init_db
 from .seed import seed_demo
+from .services.deadlines import sync_all_deadlines
+from .services.eligibility import backfill_eligibility
 from .services.ai_recommender import provider_info
-from .services.notifications import unread_count
+from .services.notifications import (
+    migrate_legacy_deadline_dedupe_keys,
+    unread_count,
+)
 from .services.security import init_security
 from .utils import (
     deadline_state,
@@ -40,13 +45,18 @@ def create_app(config_override: dict | None = None) -> Flask:
         app.config.update(config_override)
 
     init_db(app)
-    if app.config.get("SEED_DEMO", True):
-        with closing(connect_db(database_path(app.config), autocommit=True)) as connection:
+    with closing(connect_db(database_path(app.config), autocommit=True)) as connection:
+        if app.config.get("SEED_DEMO", True):
             seed_demo(connection, app.config)
+        # 多截止项/资格条件上线后自动回填旧库；函数本身幂等，不覆盖人工已填内容。
+        sync_all_deadlines(connection, record_changes=False)
+        migrate_legacy_deadline_dedupe_keys(connection)
+        backfill_eligibility(connection)
     init_db_hooks(app)
 
     from .blueprints.admin import bp as admin_bp
     from .blueprints.auth import bp as auth_bp
+    from .blueprints.calendar import bp as calendar_bp
     from .blueprints.competitions import bp as competitions_bp
     from .blueprints.main import bp as main_bp
     from .blueprints.notifications import bp as notifications_bp
@@ -55,6 +65,7 @@ def create_app(config_override: dict | None = None) -> Flask:
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(calendar_bp)
     app.register_blueprint(competitions_bp)
     app.register_blueprint(profile_bp)
     app.register_blueprint(recommendations_bp)
@@ -68,7 +79,8 @@ def create_app(config_override: dict | None = None) -> Flask:
         if user_id is None:
             return
         row = get_db().execute(
-            'SELECT id, username, role, display_name, grade, major, skills, '
+            'SELECT id, username, role, display_name, school, degree_level, '
+            'graduation_year, email, email_enabled, grade, major, skills, '
             'interest_tracks, experience, certificates, competition_goals, '
             'weekly_hours, team_preference, preferred_levels, created_at, updated_at '
             'FROM "user" WHERE id = ?',

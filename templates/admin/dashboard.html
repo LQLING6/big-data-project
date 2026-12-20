@@ -115,6 +115,77 @@
     </div>
   </section>
 
+  <!-- 邮件 Outbox：通知入队、管理员触发投递、失败重试与审计 -->
+  <section class="mt-4 panel p-4 sm:p-5" id="outbox">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="max-w-2xl">
+        <span class="eyebrow">Email outbox</span>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-bold tracking-tight">邮件 Outbox</h2>
+          <span class="badge bg-ink/[0.035] text-ink/55 ring-transparent">通道：{{ email_provider.provider }}</span>
+          {% if not email_provider.configured %}
+            <span class="badge bg-amber-50 text-amber-700 ring-amber-600/10">SMTP 未配置</span>
+          {% endif %}
+        </div>
+        <p class="mt-1 text-xs leading-5 text-ink/45">
+          站内通知写入时同事务入队邮件；默认 console 通道只打印到终端。配置 SMTP 后可真实投递；失败会记录原因并按退避策略重试，最多 {{ email_provider.max_attempts }} 次。
+        </p>
+      </div>
+      <form method="post" action="{{ url_for('admin.process_outbox_route') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary btn-sm">处理待发邮件</button>
+      </form>
+    </div>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-xl bg-canvas/60 px-3 py-3">
+        <p class="text-[11px] text-ink/40">待处理</p>
+        <p class="mt-1 text-2xl font-bold tracking-tight">{{ outbox.pending }}</p>
+      </div>
+      <div class="rounded-xl bg-canvas/60 px-3 py-3">
+        <p class="text-[11px] text-ink/40">已发送</p>
+        <p class="mt-1 text-2xl font-bold tracking-tight text-moss-700">{{ outbox.sent }}</p>
+      </div>
+      <div class="rounded-xl bg-canvas/60 px-3 py-3">
+        <p class="text-[11px] text-ink/40">失败</p>
+        <p class="mt-1 text-2xl font-bold tracking-tight {{ 'text-red-600' if outbox.failed else '' }}">{{ outbox.failed }}</p>
+      </div>
+      <div class="rounded-xl bg-canvas/60 px-3 py-3">
+        <p class="text-[11px] text-ink/40">发件人</p>
+        <p class="mt-1 truncate text-sm font-semibold">{{ email_provider.from_email }}</p>
+        <p class="mt-1 text-[11px] text-ink/35">CLI：python process_outbox.py</p>
+      </div>
+    </div>
+    {% if outbox.recent %}
+      <div class="mt-4 overflow-x-auto rounded-xl border border-ink/[0.06]">
+        <table class="w-full min-w-[720px] text-left text-sm">
+          <thead class="border-b border-ink/[0.06] bg-canvas/60 text-xs text-ink/40">
+            <tr><th class="px-3 py-2 font-medium">#</th><th class="px-3 py-2 font-medium">收件人</th><th class="px-3 py-2 font-medium">主题</th><th class="px-3 py-2 font-medium">状态</th><th class="px-3 py-2 font-medium">尝试</th><th class="px-3 py-2 font-medium">最近错误</th><th class="px-3 py-2 font-medium">入队时间</th></tr>
+          </thead>
+          <tbody class="divide-y divide-ink/[0.05]">
+            {% for mail in outbox.recent %}
+              <tr>
+                <td class="px-3 py-2 font-mono text-xs text-ink/40">#{{ mail.id }}</td>
+                <td class="px-3 py-2 text-xs text-ink/55">{{ mail.to_email }}</td>
+                <td class="max-w-xs truncate px-3 py-2 text-xs font-medium text-ink/70">{{ mail.subject }}</td>
+                <td class="px-3 py-2">
+                  {% if mail.status == 'sent' %}<span class="badge bg-moss-50 text-moss-700 ring-moss-600/10">已发送</span>
+                  {% elif mail.status == 'failed' %}<span class="badge bg-red-50 text-red-700 ring-red-600/10">失败</span>
+                  {% elif mail.status == 'sending' %}<span class="badge bg-sky-50 text-sky-700 ring-sky-600/10">发送中</span>
+                  {% else %}<span class="badge bg-stone-100 text-stone-500 ring-stone-500/10">待发送</span>{% endif %}
+                </td>
+                <td class="px-3 py-2 text-xs text-ink/45">{{ mail.attempts }}/{{ mail.max_attempts }}</td>
+                <td class="max-w-xs truncate px-3 py-2 text-xs text-red-600">{{ mail.last_error or '—' }}</td>
+                <td class="px-3 py-2 text-xs text-ink/45">{{ mail.created_at|format_short_datetime }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="mt-4 rounded-xl border border-dashed border-ink/10 px-3 py-5 text-center text-xs text-ink/35">还没有邮件队列。学生账号设置邮箱并产生通知后，这里会出现待发邮件。</p>
+    {% endif %}
+  </section>
+
   <div class="mt-7 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
     <section>
       <div class="flex items-end justify-between gap-3">

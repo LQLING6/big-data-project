@@ -25,12 +25,13 @@ from ..services.ai_recommender import (
     save_cache,
 )
 from ..services.catalog import all_competitions
+from ..services.eligibility import evaluate_eligibility
 
 
 bp = Blueprint("recommendations", __name__)
 
 
-def _rec_items(cache_result: dict | None, by_id: dict) -> list[dict]:
+def _rec_items(cache_result: dict | None, by_id: dict, profile: dict) -> list[dict]:
     items: list[dict] = []
     if not cache_result:
         return items
@@ -42,6 +43,7 @@ def _rec_items(cache_result: dict | None, by_id: dict) -> list[dict]:
             "competition": competition,
             "reason": recommendation.get("reason", ""),
             "match_score": recommendation.get("match_score", 0),
+            "eligibility": evaluate_eligibility(competition, profile),
         })
     return items
 
@@ -69,7 +71,7 @@ def index():
     stale = bool(cache) and not cache_usable
     return render_template(
         "recommendations.html",
-        items=_rec_items(cache_result, by_id),
+        items=_rec_items(cache_result, by_id, profile),
         cache_result=cache_result,
         cache=cache,
         stale=stale,

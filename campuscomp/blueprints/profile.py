@@ -1,6 +1,8 @@
 """学生画像：基础信息、能力经历、参赛偏好和订阅。"""
 from __future__ import annotations
 
+import re
+
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from ..db import get_db
@@ -11,6 +13,8 @@ from ..utils import clean_multiline_text, clean_text, dump_json, json_list, now_
 
 bp = Blueprint("profile", __name__)
 GRADE_OPTIONS = ["大一", "大二", "大三", "大四", "研究生"]
+DEGREE_OPTIONS = ["专科", "本科", "硕士", "博士"]
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TRACK_OPTIONS = [
     "人工智能", "计算机", "数据科学", "数学建模", "创新创业", "机器人",
     "艺术设计", "生命科学", "智能制造", "职业规划", "英语", "经济管理",
@@ -41,6 +45,29 @@ def index():
             flash("请选择有效的年级。", "error")
             return redirect(url_for("profile.index"))
         major = clean_text(request.form.get("major"))[:80]
+        # 新增字段用“字段是否存在”判断，兼容旧的客户端/测试提交，避免把已有值误清空。
+        extra_fields: dict = {}
+        if "school" in request.form:
+            extra_fields["school"] = clean_text(request.form.get("school"))[:80] or None
+        if "degree_level" in request.form:
+            degree_level = clean_text(request.form.get("degree_level"))
+            if degree_level and degree_level not in DEGREE_OPTIONS:
+                flash("请选择有效的学历层次。", "error")
+                return redirect(url_for("profile.index"))
+            extra_fields["degree_level"] = degree_level or None
+        if "graduation_year" in request.form:
+            graduation_year = clean_text(request.form.get("graduation_year"))
+            if graduation_year and not re.fullmatch(r"20\d{2}", graduation_year):
+                flash("毕业年份请填写四位年份，例如 2027。", "error")
+                return redirect(url_for("profile.index"))
+            extra_fields["graduation_year"] = graduation_year or None
+        if "profile_contact" in request.form:
+            email = clean_text(request.form.get("email"))[:120]
+            if email and not EMAIL_PATTERN.fullmatch(email):
+                flash("邮箱格式不正确，请检查后重试。", "error")
+                return redirect(url_for("profile.index"))
+            extra_fields["email"] = email or None
+            extra_fields["email_enabled"] = 1 if request.form.get("email_enabled") else 0
         skills = json_list(request.form.get("skills"))[:12]
         selected_tracks = [
             clean_text(item) for item in request.form.getlist("interest_tracks")
@@ -60,6 +87,7 @@ def index():
             "skills": dump_json(skills),
             "interest_tracks": dump_json(tracks),
         }
+        fields.update(extra_fields)
         if request.form.get("profile_extended") == "1":
             experience = clean_multiline_text(request.form.get("experience"), limit=1200)
             certificates = json_list(request.form.get("certificates"))[:12]
@@ -103,6 +131,7 @@ def index():
     experience = clean_multiline_text(g.user.get("experience"))
 
     checks = [
+        ("学校与学历", bool(g.user.get("school") and g.user.get("degree_level"))),
         ("年级", bool(g.user.get("grade"))),
         ("专业", bool(g.user.get("major"))),
         ("技能", bool(skills)),
@@ -122,6 +151,7 @@ def index():
     return render_template(
         "profile.html",
         grade_options=GRADE_OPTIONS,
+        degree_options=DEGREE_OPTIONS,
         track_options=TRACK_OPTIONS,
         goal_options=GOAL_OPTIONS,
         level_options=LEVEL_OPTIONS,
@@ -141,6 +171,11 @@ def index():
         selected_levels=[level for level in levels if level in LEVEL_OPTIONS],
         weekly_hours=weekly_hours,
         team_preference=team_preference,
+        school=clean_text(g.user.get("school")),
+        degree_level=clean_text(g.user.get("degree_level")),
+        graduation_year=clean_text(g.user.get("graduation_year")),
+        email=clean_text(g.user.get("email")),
+        email_enabled=bool(g.user.get("email_enabled", 1)),
         completion=completion,
         completion_total=completion_total,
         completion_percent=completion_percent,

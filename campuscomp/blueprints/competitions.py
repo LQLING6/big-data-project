@@ -25,6 +25,15 @@ from ..services.catalog import (
     subscription_ids,
     total_pages,
 )
+from ..services.deadlines import (
+    list_competition_deadlines,
+    list_deadline_changes,
+)
+from ..services.eligibility import (
+    evaluate_eligibility,
+    parse_eligibility_json,
+    summarize_eligibility_rules,
+)
 from ..services.notifications import sync_deadline_reminders
 from ..utils import clean_text, safe_next_url
 
@@ -70,11 +79,20 @@ def detail(competition_id: int):
     competition = get_competition(db, competition_id)
     if competition is None:
         abort(404)
+    deadlines = list_competition_deadlines(db, competition, sync=True)
+    db.commit()
+    deadline_changes = list_deadline_changes(db, competition_id, limit=6)
+    eligibility_rules = parse_eligibility_json(competition.get("eligibility_json"))
+    eligibility = evaluate_eligibility(competition, g.user) if g.user else None
     is_subscribed_now = is_subscribed(db, g.user["id"], competition_id) if g.user else False
     return render_template(
         "competitions/detail.html",
         competition=competition,
         registration=registration_action(competition),
+        deadlines=deadlines,
+        deadline_changes=deadline_changes,
+        eligibility=eligibility,
+        eligibility_summary=summarize_eligibility_rules(eligibility_rules),
         subscribed=is_subscribed_now,
         subscribed_ids={competition_id} if is_subscribed_now else set(),
         related=related_competitions(db, competition["category"], competition_id),

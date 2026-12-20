@@ -13,6 +13,9 @@
       <span class="eyebrow">AI personalized matching</span>
       <h1 class="section-title mt-2">AI 个性化赛事推荐</h1>
       <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/55">系统读取你的年级、专业、技能、兴趣赛道、参赛目标、经历与参赛偏好，从库中 {{ competition_count }} 项赛事里优先筛选 {{ candidate_count }} 项可推荐赛事（优先真实来源、未截止或截止时间待确认），生成带理由的匹配清单。结果会按当前画像和可推荐赛事池缓存。</p>
+      {% if pool_meta and pool_meta.eligibility_excluded %}
+        <p class="mt-2 text-xs leading-5 text-ink/40">已按资格硬约束排除 {{ pool_meta.eligibility_excluded }} 项明确不符合画像条件的赛事；资格未公布的赛事仍保留并提示核对。</p>
+      {% endif %}
       {% if pool_meta and pool_meta.mode == 'demo' %}
         <p class="mt-2 text-xs leading-5 text-amber-700">当前真实可推荐赛事不足，本轮使用示例赛事兜底。</p>
       {% elif pool_meta and pool_meta.mode == 'mixed' %}
@@ -72,6 +75,9 @@
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="badge bg-ink/[0.035] text-ink/55 ring-transparent">{{ item.competition.category }}</span>
                       {{ status_badge(item.competition) }}
+                      {% if item.eligibility %}
+                        <span class="badge {{ 'bg-moss-50 text-moss-700 ring-moss-600/10' if item.eligibility.status == 'eligible' else ('bg-red-50 text-red-700 ring-red-600/10' if item.eligibility.status == 'ineligible' else 'bg-stone-100 text-stone-500 ring-stone-500/10') }}">{{ item.eligibility.label }}</span>
+                      {% endif %}
             {% if item.competition.is_demo %}<span class="rounded-full border border-dashed border-ink/15 px-2 py-1 text-[10px] text-ink/35">示例</span>{% endif %}
                     </div>
                     <h2 class="mt-3 text-lg font-bold leading-7 tracking-tight">
@@ -87,6 +93,11 @@
                     <blockquote class="mt-4 rounded-r-xl border-l-2 border-moss-300 bg-canvas/60 px-4 py-3 text-sm leading-6 text-ink/65">
                       “{{ item.reason }}”
                     </blockquote>
+                    {% if item.eligibility and item.eligibility.status != 'unknown' and item.eligibility.reasons %}
+                      <p class="mt-2 text-xs leading-5 text-ink/45">资格匹配：{{ item.eligibility.reasons[:2]|join('；') }}</p>
+                    {% elif item.eligibility and item.eligibility.status == 'unknown' %}
+                      <p class="mt-2 text-xs leading-5 text-ink/40">资格条件未明确，请报名前核对官方通知。</p>
+                    {% endif %}
                   </div>
                   <div class="hidden shrink-0 text-right sm:block">
                     <p class="text-[10px] font-semibold uppercase tracking-wider text-ink/30">Match</p>

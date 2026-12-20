@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from werkzeug.security import generate_password_hash
 
+from .services.outbox import enqueue_notification_email
 from .utils import dump_json, now_iso
 
 
@@ -30,12 +31,14 @@ def seed_demo(connection: sqlite3.Connection, config) -> bool:
     users = [
         (
             admin_username, generate_password_hash(config["DEMO_ADMIN_PASSWORD"]),
-            "admin", "系统管理员", None, None, dump_json([]), dump_json([]),
+            "admin", "系统管理员", "示例大学", None, None, None, 1,
+            None, None, dump_json([]), dump_json([]),
             None, dump_json([]), dump_json([]), None, None, dump_json([]), now, now,
         ),
         (
             student_username, generate_password_hash(config["DEMO_STUDENT_PASSWORD"]),
-            "student", "林晓", "大二", "计算机科学与技术",
+            "student", "林晓", "示例大学", "本科", "2027", "student@example.test", 1,
+            "大二", "计算机科学与技术",
             dump_json(["Python", "数据分析", "机器学习", "Flask"]),
             dump_json(["人工智能", "计算机", "数学建模"]),
             "参与校级数学建模竞赛，负责数据清洗与 Python 建模；完成过一个 Flask 课程项目，包含数据可视化与用户画像推荐。",
@@ -45,7 +48,8 @@ def seed_demo(connection: sqlite3.Connection, config) -> bool:
         ),
         (
             designer_username, generate_password_hash(config["DEMO_STUDENT2_PASSWORD"]),
-            "student", "陈墨", "大三", "视觉传达设计",
+            "student", "陈墨", "示例大学", "本科", "2026", "designer@example.test", 1,
+            "大三", "视觉传达设计",
             dump_json(["Photoshop", "品牌设计", "文案写作"]),
             dump_json(["艺术设计", "创新创业"]),
             "参与校园品牌视觉升级项目，负责主视觉与社交媒体物料；完成过一套非遗主题文创设计作品集。",
@@ -56,10 +60,11 @@ def seed_demo(connection: sqlite3.Connection, config) -> bool:
     ]
     connection.executemany(
         'INSERT INTO "user" '
-        "(username, password_hash, role, display_name, grade, major, skills, "
+        "(username, password_hash, role, display_name, school, degree_level, "
+        "graduation_year, email, email_enabled, grade, major, skills, "
         "interest_tracks, experience, certificates, competition_goals, "
         "weekly_hours, team_preference, preferred_levels, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         users,
     )
 
@@ -200,5 +205,19 @@ def seed_demo(connection: sqlite3.Connection, config) -> bool:
             (designer_id, "欢迎进入你的竞赛日历", welcome, "/competitions", now),
         ],
     )
+    # 演示库也给欢迎通知入队邮件，方便管理员打开后台后直接看到 Outbox 队列。
+    for row in connection.execute(
+        "SELECT id, user_id, title, content, link, dedupe_key FROM notification "
+        "WHERE dedupe_key = 'welcome' ORDER BY id"
+    ).fetchall():
+        enqueue_notification_email(
+            connection,
+            notification_id=row["id"],
+            user_id=row["user_id"],
+            subject=row["title"],
+            content=row["content"],
+            link=row["link"],
+            dedupe_key=row["dedupe_key"],
+        )
     connection.commit()
     return True

@@ -43,6 +43,7 @@ class Config:
     HOST = os.getenv("HOST", "127.0.0.1")
     PORT = env_int("PORT", 5000)
     PER_PAGE = env_int("PER_PAGE", 9)
+    APP_BASE_URL = os.getenv("APP_BASE_URL", f"http://{HOST}:{PORT}").rstrip("/")
 
     # 课堂演示账号；上线前应改成自己的账号体系。
     DEMO_ADMIN_USERNAME = os.getenv("DEMO_ADMIN_USERNAME", "admin")
@@ -94,3 +95,17 @@ class Config:
     AUTO_CRAWL_STARTUP_DELAY_SECONDS = env_int("AUTO_CRAWL_STARTUP_DELAY_SECONDS", 20)
     AUTO_CRAWL_RETRY_ATTEMPTS = env_int("AUTO_CRAWL_RETRY_ATTEMPTS", 2)
     AUTO_CRAWL_RETRY_DELAY_SECONDS = env_int("AUTO_CRAWL_RETRY_DELAY_SECONDS", 60)
+
+    # 邮件 Outbox：默认 console 只打印到终端，适合课程演示；配置 SMTP 后才真实发送。
+    # 邮件发送是独立队列，不阻塞页面请求和爬虫任务。
+    EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "console").strip().lower()
+    EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@campuscomp.local").strip()
+    EMAIL_MAX_ATTEMPTS = env_int("EMAIL_MAX_ATTEMPTS", 3)
+    EMAIL_RETRY_DELAY_SECONDS = env_int("EMAIL_RETRY_DELAY_SECONDS", 300)
+    EMAIL_BATCH_SIZE = env_int("EMAIL_BATCH_SIZE", 50)
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = env_int("SMTP_PORT", 587)
+    SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    SMTP_USE_TLS = env_bool("SMTP_USE_TLS", True)
+    SMTP_USE_SSL = env_bool("SMTP_USE_SSL", False)

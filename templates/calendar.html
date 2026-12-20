@@ -1,0 +1,122 @@
+{# 竞赛日历：多截止项与比赛时间，支持全部/我的订阅和 ICS 导出。 #}
+{% extends "base.html" %}
+{% block title %}竞赛日历 · 赛知 CampusComp AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/calendar.css') }}">{% endblock %}
+
+{% block content %}
+  <section class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <span class="eyebrow">Competition calendar</span>
+      <h1 class="section-title mt-2">竞赛日历</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">把报名、校内选拔、作品提交和比赛时间放在一张月历里。多截止项与改期记录会在赛事详情页展示，日期不明确的赛事不会被硬塞进某一天。</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{{ url_for('calendar.ics', scope=scope) }}" class="btn btn-secondary btn-sm">导出 ICS</a>
+      <a href="{{ url_for('competitions.index') }}" class="btn btn-ghost btn-sm">浏览赛事广场</a>
+    </div>
+  </section>
+
+  <section class="cal-toolbar mt-6">
+    <div class="cal-tabs" role="tablist" aria-label="日历范围">
+      <a href="{{ url_for('calendar.index', month='%04d-%02d'|format(year, month), scope='all') }}" class="cal-tab {{ 'is-active' if scope == 'all' else '' }}" role="tab" aria-selected="{{ 'true' if scope == 'all' else 'false' }}">全部赛事</a>
+      {% if current_user %}
+        <a href="{{ url_for('calendar.index', month='%04d-%02d'|format(year, month), scope='subscribed') }}" class="cal-tab {{ 'is-active' if scope == 'subscribed' else '' }}" role="tab" aria-selected="{{ 'true' if scope == 'subscribed' else 'false' }}">我的订阅</a>
+      {% else %}
+        <a href="{{ url_for('auth.login', next=url_for('calendar.index', month='%04d-%02d'|format(year, month), scope='subscribed')) }}" class="cal-tab">我的订阅（登录后）</a>
+      {% endif %}
+    </div>
+    <div class="cal-month-nav" aria-label="月份切换">
+      <a href="{{ url_for('calendar.index', month=prev_month, scope=scope) }}" class="btn btn-ghost btn-sm" aria-label="上个月">← 上个月</a>
+      <h2 class="cal-month-title">{{ month_label }}</h2>
+      <a href="{{ url_for('calendar.index', month=next_month, scope=scope) }}" class="btn btn-ghost btn-sm" aria-label="下个月">下个月 →</a>
+      {% if current_month != '%04d-%02d'|format(year, month) %}
+        <a href="{{ url_for('calendar.index', month=current_month, scope=scope) }}" class="btn btn-secondary btn-sm">回到本月</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="cal-legend mt-4" aria-label="图例">
+    <span><i class="cal-dot cal-dot-registration"></i>报名/投稿截止</span>
+    <span><i class="cal-dot cal-dot-school"></i>校赛/校内</span>
+    <span><i class="cal-dot cal-dot-submission"></i>作品/材料提交</span>
+    <span><i class="cal-dot cal-dot-preliminary"></i>初赛/复赛/决赛</span>
+    <span><i class="cal-dot cal-dot-event"></i>比赛时间</span>
+  </div>
+
+  {% if scope == 'subscribed' and not month_events %}
+    <div class="panel mt-6 py-10 text-center">
+      <p class="font-semibold text-ink/65">本月还没有已订阅赛事的时间点</p>
+      <p class="mt-2 text-sm text-ink/45">去赛事广场订阅感兴趣的赛事，或切换到“全部赛事”查看完整日历。</p>
+      <a href="{{ url_for('competitions.index') }}" class="btn btn-primary mt-4">去赛事广场</a>
+    </div>
+  {% else %}
+    <div class="cal-scroll mt-5" tabindex="0" aria-label="{{ month_label }}日历">
+      <table class="cal-table">
+        <caption class="sr-only">{{ month_label }}竞赛日历</caption>
+        <thead>
+          <tr>
+            {% for weekday in weekday_labels %}
+              <th scope="col">{{ weekday }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for week in weeks %}
+            <tr>
+              {% for day in week %}
+                {% set day_events = events_by_day.get(day.isoformat(), []) if day else [] %}
+                <td class="cal-cell {{ 'is-outside' if not day or day.month != month else '' }} {{ 'is-today' if day and day == today else '' }}">
+                  {% if day %}
+                    <div class="cal-daynum">{{ day.day }}</div>
+                    <div class="cal-cell-events">
+                      {% for event in day_events %}
+                        <a href="{{ url_for('competitions.detail', competition_id=event.competition_id) }}#deadlines"
+                           class="cal-event cal-event-{{ event.kind }}"
+                           title="{{ event.kind_label }}：{{ event.competition_title }}">
+                          <span class="cal-event-kind">{{ event.kind_label }}</span>
+                          <span class="cal-event-title">{{ event.competition_title }}</span>
+                        </a>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <section class="mt-8" id="month-list">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span class="eyebrow">Deadline timeline</span>
+          <h2 class="mt-2 text-xl font-bold tracking-tight">{{ month_label }}时间点</h2>
+        </div>
+        <span class="text-xs text-ink/35">共 {{ month_events|length }} 项 · 按日期升序</span>
+      </div>
+      <div class="mt-4 space-y-3">
+        {% for event in month_events %}
+          <article class="card cal-list-item">
+            <div class="cal-list-date">
+              <span class="cal-list-day">{{ event.day.day }}</span>
+              <span class="cal-list-weekday">{{ event.day.month }}月 · {{ weekday_labels[event.day.weekday()] }}</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="cal-kind-pill cal-kind-{{ event.kind }}">{{ event.kind_label }}</span>
+                <span class="cal-state cal-state-{{ event.state.tone }}">{{ event.state.label }}</span>
+                {% if event.is_demo %}<span class="cal-demo">示例数据</span>{% endif %}
+              </div>
+              <a href="{{ url_for('competitions.detail', competition_id=event.competition_id) }}#deadlines" class="mt-1.5 block text-sm font-bold leading-6 text-ink hover:text-moss-700">{{ event.competition_title }}</a>
+              <p class="mt-1 text-xs text-ink/40">{{ event.display_date }}{% if event.start_at and event.start_at != event.due_at %} · 开始 {{ event.start_at|format_datetime }}{% endif %}</p>
+            </div>
+            <a href="{{ url_for('competitions.detail', competition_id=event.competition_id) }}#deadlines" class="btn btn-secondary btn-sm shrink-0">查看详情</a>
+          </article>
+        {% else %}
+          <div class="panel py-10 text-center text-sm text-ink/40">本月没有可展示的时间点，切换月份看看。</div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

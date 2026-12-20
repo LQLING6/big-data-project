@@ -51,7 +51,7 @@
 
 ## 6. 当前验证结果
 
-- `python -m pytest -q`：当前主线 **108 passed**；
+- `python -m pytest -q`：当前主线 **121 passed**；
 - GitHub Actions 后端测试工作流已加入主线，执行 `python -m pytest -q`；
 - 依赖版本锁定和 Playwright 浏览器端到端测试在独立 PR 中准备，合并前不计入主线完成情况；
 - 真实站点抓取不放入普通单元测试，普通测试使用合成 HTML/JSON 和本地 fixture。
@@ -60,7 +60,7 @@
 
 - 运行时来源准入模式（如 `SOURCE_POLICY_MODE`、`policy_status` 强制门禁）；
 - 首个获准官方来源适配器及达到 5 个审核通过来源；
-- 统一通知输入 Schema、多截止项、字段证据和通知版本；
+- 字段级证据、通知版本与审核发布（多截止项与改期已实现，见 [FEATURES_V2.md](FEATURES_V2.md)）；
 - 通知审核、驳回、修正和发布接口；
 - 来源健康检测、连续异常自动暂停和人工恢复；
 - 100 条真实通知的双人标注准确率/召回率评估。
