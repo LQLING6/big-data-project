@@ -18,8 +18,14 @@ COMPETITION_EXTRA_COLUMNS = (
     ("event_start", "TEXT"),
     ("event_end", "TEXT"),
     ("detail_content", "TEXT"),
+    ("eligibility_json", "TEXT NOT NULL DEFAULT '{}'"),
 )
 USER_EXTRA_COLUMNS = (
+    ("school", "TEXT"),
+    ("degree_level", "TEXT"),
+    ("graduation_year", "TEXT"),
+    ("email", "TEXT"),
+    ("email_enabled", "INTEGER NOT NULL DEFAULT 1"),
     ("experience", "TEXT"),
     ("certificates", "TEXT NOT NULL DEFAULT '[]'"),
     ("competition_goals", "TEXT NOT NULL DEFAULT '[]'"),
@@ -79,12 +85,25 @@ def init_db(app) -> None:
                     connection.execute(
                         f'ALTER TABLE "{table_name}" ADD COLUMN {column_name} {column_type}'
                     )
+        # 旧库没有学历层次时，用已有年级做保守推断；学校、邮箱等留空，由用户补全。
+        connection.execute(
+            'UPDATE "user" SET degree_level = CASE '
+            "WHEN grade = '研究生' THEN '硕士' "
+            "WHEN grade IN ('大一', '大二', '大三', '大四') THEN '本科' "
+            "ELSE degree_level END "
+            "WHERE (degree_level IS NULL OR degree_level = '') AND grade IS NOT NULL "
+            "AND (school IS NULL OR school = '')"
+        )
         # 如果应用上次在爬虫运行期间退出，旧批次不可能继续运行。
         connection.execute(
             "UPDATE crawl_run SET status = 'failed', finished_at = ?, "
             "message = COALESCE(message, '') || '（应用重启，任务中断）' "
             "WHERE status = 'running'",
             (now_iso(),),
+        )
+        # 应用在投递过程中退出时，把卡在 sending 的邮件恢复为待发送，避免永久丢信。
+        connection.execute(
+            "UPDATE outbox SET status = 'pending' WHERE status = 'sending'"
         )
 
 

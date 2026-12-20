@@ -173,12 +173,30 @@ python evaluate_recommendations.py
 
 画像页按“基础信息 / 能力与经历 / 参赛偏好”组织，采用更紧凑的双栏布局，保留标签和卡片交互，去掉大面积深色装饰、完成度圆环和重复的实时预览面板。
 
-- **基础信息**：显示名称、年级、专业；
+- **基础信息**：显示名称、年级、专业、学校、学历层次、毕业年份；学校与学历用于资格匹配；
 - **能力与经历**：技能标签编辑器（可增删、快捷推荐，最多 12 个）、证书与奖项、竞赛与项目经历；
 - **参赛偏好**：参赛目标、期望赛事级别、每周可投入时间、组队偏好、兴趣赛道和补充方向；
-- **资料完整度**：按 10 个资料项计算百分比和缺失项，填写后随保存更新；页面还会显示技能、兴趣、证书、订阅数量；
+- **资料完整度**：按 11 个资料项（含学校与学历）计算百分比和缺失项，填写后随保存更新；页面还会显示技能、兴趣、证书、订阅数量；
+- **邮件提醒**：可填写通知邮箱并开启/关闭邮件提醒；邮箱只用于通知，不发送给 AI；
 - **数据与 AI**：用户表新增 `experience`、`certificates`、`competition_goals`、`weekly_hours`、`team_preference`、`preferred_levels` 字段；AI 画像输入会带上这些内容，提示词会结合目标、时间、组队和级别进行匹配，并明确禁止编造经历/证书；画像变化后旧推荐缓存自动失效；
 - **旧库兼容**：新增用户字段通过 `init_db` 自动 `ALTER TABLE` 补齐，不需要删库。
+
+## 进阶功能：多截止项、竞赛日历、资格匹配与邮件 Outbox
+
+在保留原有抓取、画像和推荐链路的前提下，新增了四项可独立验证的能力。更完整的数据模型、接口和边界见 [FEATURES_V2.md](docs/FEATURES_V2.md)。
+
+- **多截止项与改期**：新增 `competition_deadline` 和 `deadline_change`。一个赛事可以同时保存报名/投稿、校赛/校内、作品/材料提交、初赛/复赛/决赛、比赛开始/结束等时间点；详情页按时间线展示，报名类截止项在 7 天内生成提醒。爬虫发现同一截止项日期变化时记录改期，并通知订阅者。
+- **竞赛日历**：`/calendar` 提供月历和当月时间线，支持“全部赛事 / 我的订阅”切换；`/calendar.ics` 可导出 ICS。日期按北京时间展示，时间不明确的赛事不会被硬塞进某一天。
+- **资格硬约束**：画像新增学校、学历层次、毕业年份；赛事从原文保守提取 `degree_levels / grades / majors_include / team_min / team_max` 等条件。判定分为 `eligible / ineligible / unknown`，只有明确不符合才从 AI 推荐池排除，未公布时保留并提示核对。详情页显示资格状态、理由和原文依据。
+- **邮件 Outbox**：站内通知写入成功后按用户邮箱偏好同事务入队 `outbox`；管理员后台可点击“处理待发邮件”，也可运行 `python process_outbox.py`。默认 `EMAIL_PROVIDER=console` 只打印到终端，配置 SMTP 后可真实发送；失败记录原因并按退避重试，支持去重和最大尝试次数。
+
+启动时会自动：
+
+```text
+init_db → 补齐新表/新字段 → 回填多截止项 → 回填资格条件
+```
+
+旧数据库不需要删除；不明确的资格和时间保持为空/待确认，不生成猜测数据。详细配置项见 `.env.example` 和 [FEATURES_V2.md](docs/FEATURES_V2.md)。
 
 ## 安全基线
 
@@ -318,27 +336,31 @@ SQLite 表结构在 [`campuscomp/schema.sql`](campuscomp/schema.sql)，启动时
 
 | 表 | 作用 |
 |---|---|
-| `user` | 学生/管理员账号、密码哈希、年级、专业、技能、兴趣赛道、证书奖项、竞赛经历、参赛目标、每周投入、组队偏好和期望级别 |
-| `competition` | 赛事标题、主办方、报名开始/截止、报名入口、比赛时间、来源 URL、详情 URL、分类、标签、简介、完整介绍、抓取时间 |
+| `user` | 学生/管理员账号、密码哈希、学校、学历层次、毕业年份、邮箱和邮件开关、年级、专业、技能、兴趣赛道、证书奖项、竞赛经历、参赛目标、每周投入、组队偏好和期望级别 |
+| `competition` | 赛事标题、主办方、报名开始/截止、报名入口、比赛时间、资格条件 JSON、来源 URL、详情 URL、分类、标签、简介、完整介绍、抓取时间 |
 | `subscribe` | 学生与赛事的订阅关系，`(user_id, competition_id)` 唯一 |
 | `notification` | 新赛事、截止提醒、系统消息；记录未读/已读状态和去重键 |
 | `recommendation_cache` | AI 推荐结果、提供方、模型、画像哈希和赛事目录哈希 |
 | `crawl_run` | 每次自动/手动批次的状态、新增/更新/重复/错误计数和触发方式 |
 | `crawl_log` | 每个批次的逐行日志 |
 | `crawl_item` | 每条清洗前原始解析记录 JSON 与入库状态 |
+| `competition_deadline` | 多截止项：类型、名称、开始/截止时间、精度、是否主要截止和原文依据 |
+| `deadline_change` | 改期记录：变更前后时间、检测时间，用于详情页时间线和订阅通知 |
+| `outbox` | 邮件队列：收件人、主题/正文/链接、去重键、状态、尝试次数、下次重试时间和错误原因 |
 
 字段样式：
 
 ```text
-user(id, username, password_hash, role, display_name, grade, major,
-     skills, interest_tracks, experience, certificates, competition_goals,
+user(id, username, password_hash, role, display_name, school, degree_level,
+     graduation_year, email, email_enabled, grade, major, skills,
+     interest_tracks, experience, certificates, competition_goals,
      weekly_hours, team_preference, preferred_levels, created_at, updated_at)
 
 competition(id, title, organizer, category, tags, summary,
             registration_start, registration_deadline, registration_url,
             event_start, event_end, detail_url, official_url, detail_content,
-            source_name, source_url, published_at, fetched_at, is_demo,
-            created_at, updated_at)
+            eligibility_json, source_name, source_url, published_at,
+            fetched_at, is_demo, created_at, updated_at)
 
 subscribe(id, user_id, competition_id, created_at)
 
@@ -350,6 +372,17 @@ recommendation_cache(user_id, profile_hash, catalog_hash, provider, model,
 
 crawl_run(id, status, source_count, new_count, updated_count,
           duplicate_count, error_count, trigger, started_at, finished_at, message)
+
+competition_deadline(id, competition_id, kind, label, start_at, due_at,
+                     precision, is_primary, evidence_text, source_url,
+                     created_at, updated_at)
+
+deadline_change(id, competition_id, deadline_id, kind, label, old_start_at,
+                new_start_at, old_due_at, new_due_at, detected_at, created_at)
+
+outbox(id, user_id, notification_id, channel, to_email, subject, body, link,
+       dedupe_key, status, attempts, max_attempts, next_attempt_at,
+       last_error, provider, provider_message_id, created_at, sent_at)
 ```
 
 额外增加的 `crawl_run`、`crawl_log`、`crawl_item`、`recommendation_cache` 用于满足“日志、原始数据、AI 缓存”的后台排查与展示需求；`crawl_item.status` 支持 `inserted` / `updated` / `duplicate` / `failed`。
@@ -365,6 +398,7 @@ campuscomp-flask/
 ├── requirements-playwright.txt  # 可选浏览器渲染依赖
 ├── sources.json                 # 多个来源网址及 CSS 选择器
 ├── evaluate_recommendations.py  # 生成 AI 推荐评估报告
+├── process_outbox.py            # 命令行处理待发邮件
 ├── reset_demo.py                # 重置本地数据库
 ├── start.bat                    # Windows 一键启动
 ├── campuscomp/
@@ -379,12 +413,15 @@ campuscomp-flask/
 │       ├── fetcher.py           # 请求头、请求间隔、robots、Playwright
 │       ├── parsers.py           # 选择器/API/列表分页与各来源解析器
 │       ├── cleaning.py          # 清洗、日期/截止、主办方、分类、标签、信息页判断
+│       ├── deadlines.py         # 多截止项抽取/同步、改期记录、日历事件
+│       ├── eligibility.py       # 资格条件抽取、三态判定与回填
+│       ├── outbox.py            # 邮件入队、provider、重试与处理
 │       ├── crawler.py           # 后台抓取、更新已有赛事、重试、日志、通知
 │       ├── scheduler.py         # 每日自动抓取、补跑与启动重试
 │       ├── data_quality.py      # 数据质量快照、旧字段补全、信息页清理
 │       ├── recommendation_eval.py # 推荐结果评估指标
 │       ├── catalog.py           # 搜索、分页、订阅查询
-│       ├── notifications.py     # 新赛事摘要与截止提醒
+│       ├── notifications.py     # 新赛事摘要、截止提醒与改期通知
 │       ├── security.py          # CSRF、安全响应头、进程内限流
 │       └── ai_recommender.py    # Prompt、JSON 校验、缓存、回退
 ├── templates/                   # Jinja2 页面（带实现注释）
@@ -401,6 +438,8 @@ campuscomp-flask/
 | `/` | 首页、流程、赛事概览、AI 入口 |
 | `/competitions` | 搜索、分类筛选、分页 |
 | `/competitions/<id>` | 赛事详情、报名入口、完整介绍、订阅 |
+| `/calendar` | 竞赛日历：多截止项与比赛时间，支持全部/我的订阅 |
+| `/calendar.ics` | 导出 ICS 日历（全部或已登录用户的订阅） |
 | `/profile` | 基础信息、能力与经历、参赛偏好、资料完整度与订阅 |
 | `/recommendations` | 展示 AI 推荐与缓存 |
 | `POST /recommendations/generate` | 生成并缓存推荐 |
@@ -408,6 +447,7 @@ campuscomp-flask/
 | `/admin` | 自动/手动抓取、数据质量、运行记录、实时日志和原始抓取数据 |
 | `POST /admin/crawl/start` | 接口形式启动爬虫，返回批次 id |
 | `GET /admin/crawl/status/<id>` | 查询批次状态与逐行日志 |
+| `POST /admin/outbox/process` | 管理员处理待发邮件（表单） |
 
 ## 测试
 
@@ -439,11 +479,15 @@ python -m pytest -q
 - 顶层来源默认配置生效、robots 专属规则按机器人身份检查；
 - CSRF 表单/JSON 头校验、全站 POST 表单令牌检查、登录/注册/AI/爬虫限流、安全响应头；
 - 详情页报名入口优先级、完整正文、来源追溯移除、已截止状态文案、172 详情与纯文本官网兜底、旧库字段自动迁移；首页/AI 推荐页的界面文案清理；
-- 报名日期抽取、分类和清洗辅助函数。
+- 报名日期抽取、分类和清洗辅助函数；
+- 多截止项抽取（校赛/提交/初赛/决赛/范围）、改期检测、订阅者改期通知、多截止项提醒、日历月视图和 ICS 导出；
+- 资格条件抽取（学历/年级/专业/团队、硕士与研究生区分、本科上下文不误含研究生）、三态判定、未知项不误筛、AI 候选池过滤、画像扩展字段与详情页资格展示；
+- 邮件 Outbox 入队去重、邮箱开关、失败重试/永久失败、管理员触发、disabled 通道与 console 默认通道；
+- 旧库新表/新列/回填迁移。
 
 测试不访问外部 AI 接口或外部站点；新来源测试使用合成 HTML/JSON，AI 单元测试使用 Mock 响应。真实来源抓取通过管理员后台手动验证，2026-12-19 自动批次 #4（3 个来源，新增 40、更新 25、重复 72）也已实际跑通；本地示例来源和接口测试作为可重复回归。
 
-本次交付在 Windows + Python 3.12 环境下实测：`108 passed`。GitHub Actions 后端测试工作流已加入主线并执行 `python -m pytest -q`；依赖版本锁定和浏览器端到端测试在独立 PR 中准备，合并前不计入主线结果。如果本机装有与当前 Python 不兼容的第三方 pytest 插件（例如 Hydra），可用下面的命令只运行项目需要的测试：
+本次交付在 Windows + Python 3.12 环境下实测：`121 passed`。GitHub Actions 后端测试工作流已加入主线并执行 `python -m pytest -q`；依赖版本锁定和浏览器端到端测试在独立 PR 中准备，合并前不计入主线结果。如果本机装有与当前 Python 不兼容的第三方 pytest 插件（例如 Hydra），可用下面的命令只运行项目需要的测试：
 
 ```powershell
 $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = '1'
@@ -470,8 +514,10 @@ npm run css:build
 
 ## 当前边界与后续优化
 
-- 这是一个单进程 Flask 项目，爬虫和每日调度都在 Flask 进程内的后台线程运行，不适合生产并发；生产环境应改 Celery/RQ/定时任务和独立 Worker，并加跨进程锁。自动抓取只有在通过 `python app.py` 启动时才生效；用其他 WSGI/Flask 启动方式时需改为外部调度。
+- 这是一个单进程 Flask 项目，爬虫、每日调度和邮件 Outbox 处理都可以在同一台机器上运行，但不适合生产并发；生产环境应改 Celery/RQ/定时任务和独立 Worker，并加跨进程锁。自动抓取只有在通过 `python app.py` 启动时才生效；邮件 Outbox 默认需要管理员按钮或 `python process_outbox.py` 触发。用其他 WSGI/Flask 启动方式时需改为外部调度。
 - 登录使用本地账号和 session；已加入基础 CSRF、限流、安全响应头和会话配置，但仍未实现邮箱验证码、找回密码、多因素认证、分布式限流和生产级权限体系；部署到公网前必须补齐。如果 `.env` 仍使用示例 `SECRET_KEY`，启动会告警，分享/公网发布前请改成随机长串并修改默认账号密码。
+- 多截止项和资格条件来自公开原文的规则抽取，不能覆盖所有自然语言写法；无法确认时保留“待确认/资格待确认”，不会生成猜测日期或默认判定不符合。当前没有“人工审核发布/版本证据”流程，资格结果用于推荐过滤和风险提示，最终仍以官方通知为准。
+- 邮件 Outbox 默认 `EMAIL_PROVIDER=console`，只打印不真实发信；没有邮箱验证码、退信处理、打开率统计和后台常驻 worker。SMTP 配置需要自行测试；生产环境请将 worker 与 Flask 进程分离，并增加监控和重试告警。
 - AI 推荐需要自行申请 DeepSeek 或其它 OpenAI 兼容 API Key；没有 Key 时使用本地规则回退，不代表真实模型效果。
 - AI 调用失败时页面会显示脱敏原因（HTTP 状态、网络/解析错误等），并在没有 Key 时明确区分为“未配置可用 AI 接口”；推荐评估报告见 [`docs/RECOMMENDATION_EVAL.md`](docs/RECOMMENDATION_EVAL.md)，成本/用量记录和人工反馈仍是后续项。
 - 赛事库同时包含示例赛事和真实抓取赛事；AI 推荐池优先使用未截止的真实赛事，示例数据仅在真实活跃赛事不足时兜底（页面显示“示例”）。登录和浏览时仍可能看到示例赛事，便于离线查看和搜索状态展示。
@@ -479,4 +525,4 @@ npm run css:build
 - 仍有 7 条真实赛事缺少可确认的报名/投稿截止时间、5 条缺少主办方，页面会显示“待确认/来源页面未注明”；这些来源没有给出可抽取的明确字段，不能靠猜测补齐。6 条报名指南/考试内容/征集通知信息页已从赛事库清理；未来抓取会通过信息页过滤规则跳过同类标题。
 - 页面上的日期和报名要求请始终以官方原文为准。
 
-更完整的代码审查和优化路线图见 [`docs/PROJECT_REVIEW.md`](docs/PROJECT_REVIEW.md)，推荐质量评估见 [`docs/RECOMMENDATION_EVAL.md`](docs/RECOMMENDATION_EVAL.md)，当前实现范围见 [`docs/IMPLEMENTATION_SCOPE.md`](docs/IMPLEMENTATION_SCOPE.md)，来源台账与合规边界见 [`docs/SOURCE_COMPLIANCE.md`](docs/SOURCE_COMPLIANCE.md)，C 部分实现说明见 [`docs/CPART.md`](docs/CPART.md)。
+更完整的代码审查和优化路线图见 [`docs/PROJECT_REVIEW.md`](docs/PROJECT_REVIEW.md)，推荐质量评估见 [`docs/RECOMMENDATION_EVAL.md`](docs/RECOMMENDATION_EVAL.md)，新增功能设计见 [`docs/FEATURES_V2.md`](docs/FEATURES_V2.md)，当前实现范围见 [`docs/IMPLEMENTATION_SCOPE.md`](docs/IMPLEMENTATION_SCOPE.md)，来源台账与合规边界见 [`docs/SOURCE_COMPLIANCE.md`](docs/SOURCE_COMPLIANCE.md)，C 部分实现说明见 [`docs/CPART.md`](docs/CPART.md)。

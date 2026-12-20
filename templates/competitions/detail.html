@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import competition_card, status_badge with context %}
 {% block title %}{{ competition.title }} · 赛知 CampusComp AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/detail-extras.css') }}">{% endblock %}
 
 {% block content %}
   {% set state = competition|deadline_state %}
@@ -103,6 +104,105 @@
             <span class="rounded-lg bg-moss-50 px-2.5 py-1.5 text-xs font-medium text-moss-700">#{{ tag }}</span>
           {% endfor %}
         </div>
+      </section>
+
+      <!-- 多截止项时间线与改期记录 -->
+      <section class="card p-6 sm:p-8" id="deadlines">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span class="eyebrow">Schedule</span>
+            <h2 class="section-title mt-2">时间安排</h2>
+          </div>
+          <span class="text-xs text-ink/35">共 {{ deadlines|length }} 个时间点</span>
+        </div>
+        <div class="deadline-list mt-5">
+          {% for item in deadlines %}
+            <article class="deadline-row {{ 'is-primary' if item.is_primary else '' }}">
+              <div class="deadline-date">
+                <span class="deadline-day">{{ (item.due_at|format_short_datetime) if item.due_at else '时间待定' }}</span>
+                <span class="deadline-precision">{{ '精确时刻' if item.precision == 'exact' else ('按日期' if item.precision == 'day' else '待确认') }}</span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="deadline-kind">{{ item.label or item.kind_label }}</span>
+                  {% if item.is_primary %}<span class="deadline-primary">主要截止</span>{% endif %}
+                  <span class="deadline-state deadline-state-{{ item.state.tone }}">{{ item.state.label }}</span>
+                </div>
+                {% if item.start_at and item.start_at != item.due_at %}
+                  <p class="mt-1 text-xs text-ink/40">开始：{{ item.start_at|format_datetime }}</p>
+                {% endif %}
+              </div>
+            </article>
+          {% else %}
+            <p class="rounded-2xl bg-canvas/70 px-4 py-5 text-sm text-ink/45">暂未公布可结构化的时间点，请以官方通知为准。</p>
+          {% endfor %}
+        </div>
+        {% if deadline_changes %}
+          <div class="mt-6 border-t border-ink/[0.06] pt-4">
+            <h3 class="text-sm font-bold">时间变更记录</h3>
+            <ul class="mt-3 space-y-2">
+              {% for change in deadline_changes %}
+                {% set old_time = change.old_due_at or change.old_start_at %}
+                {% set new_time = change.new_due_at or change.new_start_at %}
+                <li class="flex flex-wrap items-center gap-2 text-xs text-ink/50">
+                  <span class="deadline-kind">{{ change.label }}</span>
+                  <span>{{ (old_time|format_short_datetime) if old_time else '—' }}</span>
+                  <span aria-hidden="true">→</span>
+                  <span class="font-semibold text-ink/70">{{ (new_time|format_short_datetime) if new_time else '—' }}</span>
+                  <span class="text-ink/30">· {{ change.detected_at|format_short_datetime }} 检测</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+        <p class="mt-4 text-xs leading-5 text-ink/35">时间由公告正文与结构化字段整理；精确时刻、仅日期和待确认会分开显示，最终以官方通知为准。</p>
+      </section>
+
+      <!-- 资格匹配：明确不符合才过滤，信息不足只提示核对 -->
+      <section class="card p-6 sm:p-8" id="eligibility">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span class="eyebrow">Eligibility</span>
+            <h2 class="section-title mt-2">资格匹配</h2>
+          </div>
+          {% if current_user and eligibility %}
+            <span class="badge {{ 'bg-moss-50 text-moss-700 ring-moss-600/10' if eligibility.status == 'eligible' else ('bg-red-50 text-red-700 ring-red-600/10' if eligibility.status == 'ineligible' else 'bg-stone-100 text-stone-500 ring-stone-500/10') }}">{{ eligibility.label }}</span>
+          {% endif %}
+        </div>
+        {% if current_user and eligibility %}
+          <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">根据你填写的学历层次、年级、专业和组队偏好判断。只有原文条件明确不符合时才判定“暂不符合”；信息缺失或未公布时只提示核对，不会默认排除。</p>
+          {% if eligibility.summary %}
+            <div class="mt-4 flex flex-wrap gap-2">
+              {% for line in eligibility.summary %}
+                <span class="rounded-full bg-canvas px-3 py-1.5 text-xs font-medium text-ink/60">{{ line }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+          <ul class="eligibility-reasons mt-4">
+            {% for reason in eligibility.reasons %}
+              <li class="eligibility-reason eligibility-reason-{{ eligibility.status }}">{{ reason }}</li>
+            {% endfor %}
+          </ul>
+          {% if eligibility.rules and eligibility.rules.evidence %}
+            <details class="mt-4 rounded-2xl border border-ink/[0.06] bg-canvas/60 px-4 py-3 text-xs leading-6 text-ink/50">
+              <summary class="cursor-pointer select-none font-medium text-ink/60">查看资格依据原文</summary>
+              <p class="mt-2 whitespace-pre-line">{{ eligibility.rules.evidence }}</p>
+            </details>
+          {% endif %}
+          <p class="mt-4 text-xs leading-5 text-ink/35">资格最终以官方通知为准；<a href="{{ url_for('profile.index') }}" class="font-medium text-moss-700 hover:text-moss-800">完善画像</a>后判断会更准确。</p>
+        {% else %}
+          {% if eligibility_summary %}
+            <div class="mt-4 flex flex-wrap gap-2">
+              {% for line in eligibility_summary %}
+                <span class="rounded-full bg-canvas px-3 py-1.5 text-xs font-medium text-ink/60">{{ line }}</span>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="mt-3 text-sm leading-6 text-ink/50">这条赛事暂未公布可结构化的资格条件，请以官方通知为准。</p>
+          {% endif %}
+          <p class="mt-4 text-sm leading-6 text-ink/50">登录后可按你的学历、年级、专业和组队偏好判断是否符合；不会向模型发送邮箱或账号信息。</p>
+          <a href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}" class="btn btn-secondary btn-sm mt-4">登录查看资格匹配</a>
+        {% endif %}
       </section>
 
       <!-- 通用报名提示：不给虚构的赛事流程，只提醒容易遗漏的核对项 -->

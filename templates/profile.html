@@ -43,6 +43,7 @@
   <form method="post" action="{{ url_for('profile.index') }}" class="mt-5" id="profile-form" data-username="{{ current_user.username }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="profile_extended" value="1">
+    <input type="hidden" name="profile_contact" value="1">
 
     <div class="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
       <div class="space-y-4">
@@ -59,6 +60,26 @@
               <input id="major" name="major" type="text" value="{{ current_user.major or '' }}" maxlength="80" class="input" placeholder="例如：计算机科学与技术">
             </div>
           </div>
+          <div class="mt-4 grid gap-4 sm:grid-cols-3">
+            <div>
+              <label for="school" class="label">学校</label>
+              <input id="school" name="school" type="text" value="{{ current_user.school or '' }}" maxlength="80" class="input" placeholder="例如：示例大学">
+            </div>
+            <div>
+              <label for="degree_level" class="label">学历层次</label>
+              <select id="degree_level" name="degree_level" class="input">
+                <option value="">请选择</option>
+                {% for option in degree_options %}
+                  <option value="{{ option }}" {{ 'selected' if current_user.degree_level == option else '' }}>{{ option }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label for="graduation_year" class="label">毕业年份</label>
+              <input id="graduation_year" name="graduation_year" type="text" inputmode="numeric" value="{{ current_user.graduation_year or '' }}" maxlength="4" class="input" placeholder="例如：2027">
+            </div>
+          </div>
+          <p class="mt-2 text-xs leading-5 text-ink/40">学校、学历和毕业年份只用于赛事资格匹配与推荐过滤，不会发送给模型。</p>
           <fieldset class="mt-4">
             <legend class="label">年级</legend>
             <div class="flex flex-wrap gap-2">
@@ -183,6 +204,22 @@
             <label for="custom_tracks" class="label">补充兴趣方向</label>
             <input id="custom_tracks" name="custom_tracks" type="text" value="{{ custom_tracks }}" class="input" placeholder="例如：金融科技、教育科技、跨境电商">
           </div>
+        </section>
+
+        <section class="card p-5 sm:p-6">
+          <h2 class="text-base font-bold">邮件提醒</h2>
+          <p class="mt-1 text-xs leading-5 text-ink/40">站内通知仍会保留；开启后，同一个通知会进入邮件 Outbox，由管理员或 CLI 投递。邮箱不会发送给 AI 模型。</p>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-end">
+            <div>
+              <label for="email" class="label">通知邮箱</label>
+              <input id="email" name="email" type="email" value="{{ current_user.email or '' }}" maxlength="120" class="input" placeholder="name@example.com" autocomplete="email">
+            </div>
+            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-ink/[0.07] px-3 py-2 text-xs font-medium text-ink/60">
+              <input type="checkbox" name="email_enabled" value="1" class="email-checkbox h-4 w-4" {{ 'checked' if current_user.email_enabled else '' }}>
+              接收邮件提醒
+            </label>
+          </div>
+          <p class="mt-2 text-[11px] leading-5 text-ink/35">当前演示环境默认使用 console 邮件通道，只会在终端打印，不会真实发信；SMTP 配置见 README 与 .env.example。</p>
         </section>
 
         <section class="card flex flex-wrap items-center justify-between gap-3 p-4">

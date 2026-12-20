@@ -25,10 +25,11 @@ from ..utils import (
     now_local,
     parse_datetime_value,
 )
+from .eligibility import evaluate_eligibility, parse_eligibility_json
 from .cleaning import is_informational_title
 
 
-AI_PROMPT_VERSION = "2026-12-19-v5"
+AI_PROMPT_VERSION = "2026-12-20-v6"
 AI_CANDIDATE_LIMIT_DEFAULT = 40
 AI_MIN_REAL_ACTIVE_DEFAULT = 8
 AI_CACHE_TTL_HOURS_DEFAULT = 24
@@ -63,6 +64,8 @@ def profile_payload(user: dict) -> dict:
     return {
         "grade": clean_text(user.get("grade")),
         "major": clean_text(user.get("major")),
+        "degree_level": clean_text(user.get("degree_level")),
+        "graduation_year": clean_text(user.get("graduation_year")),
         "skills": json_list(user.get("skills")),
         "interest_tracks": json_list(user.get("interest_tracks")),
         "experience": clean_text(user.get("experience"))[:800],
@@ -89,6 +92,7 @@ def competition_payload(competition: dict) -> dict:
         "tags": tags,
         "summary": clean_text(competition.get("summary"))[:300],
         "registration_deadline": competition.get("registration_deadline"),
+        "eligibility": parse_eligibility_json(competition.get("eligibility_json")),
         "source_name": competition.get("source_name"),
         "detail_url": competition.get("detail_url"),
         "is_demo": bool(competition.get("is_demo")),
@@ -578,6 +582,7 @@ def recommendation_pool(
     expired_count = 0
     informational_excluded = 0
     stale_unknown_excluded = 0
+    eligibility_excluded = 0
     unknown_age_days = int(
         config.get(
             "AI_UNKNOWN_DEADLINE_MAX_AGE_DAYS",
@@ -599,6 +604,11 @@ def recommendation_pool(
                 continue
         if deadline is not None and deadline < now:
             expired_count += 1
+            continue
+        # 资格硬约束：只在原文条件明确判定为不符合时排除；unknown 不误筛。
+        eligibility = evaluate_eligibility(competition, profile)
+        if eligibility["status"] == "ineligible":
+            eligibility_excluded += 1
             continue
         if competition.get("is_demo"):
             demo_active.append(competition)
@@ -636,6 +646,7 @@ def recommendation_pool(
         "expired_count": expired_count,
         "informational_excluded": informational_excluded,
         "stale_unknown_excluded": stale_unknown_excluded,
+        "eligibility_excluded": eligibility_excluded,
         "min_real_active": min_real,
         "limit": limit,
     }

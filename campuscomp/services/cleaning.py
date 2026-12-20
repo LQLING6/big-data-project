@@ -12,6 +12,7 @@ from datetime import date, datetime
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from ..utils import clean_multiline_text, clean_text, dump_json, json_list, now_iso
+from .eligibility import extract_eligibility_rules
 
 
 class CleaningError(ValueError):
@@ -641,6 +642,9 @@ def clean_competition_item(raw: dict, source: dict) -> dict:
         summary = summary[:1199].rstrip() + "…"
     if len(detail_content) > 6000:
         detail_content = detail_content[:5999].rstrip() + "…"
+    eligibility_rules = extract_eligibility_rules(
+        "\n".join(part for part in (title, summary, detail_content) if part)
+    )
 
     return {
         "title": title,
@@ -657,6 +661,7 @@ def clean_competition_item(raw: dict, source: dict) -> dict:
         "detail_url": detail_url,
         "official_url": official_url or None,
         "detail_content": detail_content or None,
+        "eligibility_json": dump_json(eligibility_rules),
         "source_name": clean_text(source.get("name")) or "未命名来源",
         "source_url": source_url or clean_text(source.get("list_url")) or None,
         "published_at": published_at,

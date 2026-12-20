@@ -19,8 +19,13 @@ from ..db import connect_db, database_path
 from ..utils import now_iso
 from .cleaning import CleaningError, clean_competition_item, title_dedupe_key
 from .data_quality import backfill_from_detail_content
+from .deadlines import sync_all_deadlines, sync_competition_deadlines
 from .fetcher import FetchError, RateLimitedError, SourceAccessError
-from .notifications import notify_new_competitions, sync_deadline_reminders
+from .notifications import (
+    notify_deadline_changes,
+    notify_new_competitions,
+    sync_deadline_reminders,
+)
 from .parsers import ParserError, crawl_source
 from .sources import SourceConfigError, load_source_config
 
@@ -44,6 +49,7 @@ _UPDATE_FIELD_LABELS = {
     "event_end": "比赛结束",
     "official_url": "官方链接",
     "detail_content": "详情正文",
+    "eligibility_json": "资格条件",
     "source_name": "来源",
     "source_url": "来源页面",
     "published_at": "发布时间",
@@ -101,7 +107,7 @@ def _merge_existing_fields(existing: dict, cleaned: dict) -> dict:
     """合并已有赛事的字段更新，避免空值覆盖此前补齐的正文和报名入口。"""
     def keep_or_new(key: str):
         new_value = cleaned.get(key)
-        if new_value not in (None, "", "[]"):
+        if new_value not in (None, "", "[]", "{}"):
             return new_value
         return existing.get(key)
 
@@ -118,6 +124,7 @@ def _merge_existing_fields(existing: dict, cleaned: dict) -> dict:
         "event_end": keep_or_new("event_end"),
         "official_url": keep_or_new("official_url"),
         "detail_content": keep_or_new("detail_content"),
+        "eligibility_json": keep_or_new("eligibility_json"),
         "source_name": keep_or_new("source_name"),
         "source_url": keep_or_new("source_url"),
         "published_at": keep_or_new("published_at"),
@@ -312,6 +319,25 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                             "success",
                             f"已更新：{cleaned['title']}（{len(changed_fields)} 项：{labels}）",
                         )
+                        deadline_changes = sync_competition_deadlines(
+                            connection, existing, record_changes=True
+                        )
+                        if deadline_changes:
+                            changed_notifications = notify_deadline_changes(
+                                connection,
+                                competition_id=existing["id"],
+                                changes=deadline_changes,
+                            )
+                            labels_text = "、".join(
+                                f"{change['label']} {change.get('old_due_at') or change.get('old_start_at') or '?'}"
+                                f" → {change.get('new_due_at') or change.get('new_start_at') or '?'}"
+                                for change in deadline_changes
+                            )
+                            emit(
+                                "info",
+                                f"检测到时间调整：{cleaned['title']}（{labels_text}）"
+                                + (f"，已通知 {changed_notifications} 位订阅者" if changed_notifications else ""),
+                            )
                     else:
                         total_duplicate += 1
                         connection.execute(
@@ -353,9 +379,9 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                         "INSERT INTO competition "
                         "(title, organizer, category, tags, summary, registration_start, "
                         "registration_deadline, registration_url, event_start, event_end, "
-                        "detail_url, official_url, detail_content, source_name, "
+                        "detail_url, official_url, detail_content, eligibility_json, source_name, "
                         "source_url, published_at, fetched_at, is_demo, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             cleaned["title"], cleaned["organizer"], cleaned["category"],
                             cleaned["tags_json"], cleaned["summary"],
@@ -363,6 +389,7 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                             cleaned["registration_url"], cleaned["event_start"], cleaned["event_end"],
                             cleaned["detail_url"], cleaned["official_url"],
                             cleaned["detail_content"],
+                            cleaned.get("eligibility_json") or "{}",
                             cleaned["source_name"], cleaned["source_url"],
                             cleaned["published_at"], cleaned["fetched_at"],
                             is_demo, now_iso(), now_iso(),
@@ -383,6 +410,12 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                     emit("info", f"唯一键去重，跳过：{cleaned['title']}")
                     continue
                 competition_id = cursor.lastrowid
+                new_competition = dict(connection.execute(
+                    "SELECT * FROM competition WHERE id = ?", (competition_id,)
+                ).fetchone())
+                sync_competition_deadlines(
+                    connection, new_competition, record_changes=False
+                )
                 known_urls.add(cleaned["detail_url"])
                 if title_key:
                     known_titles.add(title_key)
@@ -411,6 +444,14 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                 f"抓取后从详情正文补全缺失字段：{post_backfill['rows']} 条"
                 f"（截止 {post_backfill['deadline']}、报名开始 {post_backfill['start']}、"
                 f"主办方 {post_backfill['organizer']}）",
+            )
+
+        # 抓取/补全完成后统一刷新多截止项，避免正文回填导致日历与详情不一致。
+        deadline_sync = sync_all_deadlines(connection, record_changes=False)
+        if deadline_sync["changes"]:
+            emit(
+                "info",
+                f"已更新 {len(deadline_sync['changes'])} 条赛事时间记录",
             )
 
         created_notifications = notify_new_competitions(

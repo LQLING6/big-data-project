@@ -10,6 +10,11 @@ CREATE TABLE IF NOT EXISTS "user" (
     password_hash   TEXT NOT NULL,
     role            TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
     display_name    TEXT NOT NULL DEFAULT '',
+    school          TEXT,
+    degree_level    TEXT,
+    graduation_year TEXT,
+    email           TEXT,
+    email_enabled   INTEGER NOT NULL DEFAULT 1,
     grade           TEXT,
     major           TEXT,
     skills          TEXT NOT NULL DEFAULT '[]',
@@ -42,6 +47,7 @@ CREATE TABLE IF NOT EXISTS competition (
     source_name           TEXT NOT NULL,
     source_url            TEXT,
     published_at          TEXT,
+    eligibility_json      TEXT NOT NULL DEFAULT '{}',
     fetched_at            TEXT NOT NULL,
     is_demo               INTEGER NOT NULL DEFAULT 0,
     created_at            TEXT NOT NULL,
@@ -52,6 +58,52 @@ CREATE INDEX IF NOT EXISTS idx_competition_category
     ON competition (category);
 CREATE INDEX IF NOT EXISTS idx_competition_deadline
     ON competition (registration_deadline);
+
+-- 多截止项：一个赛事可以同时有报名、校内选拔、作品提交、比赛开始/结束等多个时间点。
+-- precision: exact（精确到时刻）/ day（仅日期）/ month（仅月份）/ unknown（待确认）。
+CREATE TABLE IF NOT EXISTS competition_deadline (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id INTEGER NOT NULL,
+    kind           TEXT NOT NULL,
+    label          TEXT NOT NULL,
+    start_at       TEXT,
+    due_at         TEXT,
+    precision      TEXT NOT NULL DEFAULT 'day' CHECK (precision IN ('exact', 'day', 'month', 'unknown')),
+    is_primary     INTEGER NOT NULL DEFAULT 0,
+    evidence_text  TEXT,
+    source_url     TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    UNIQUE (competition_id, kind, label),
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_competition_deadline_due
+    ON competition_deadline (due_at);
+CREATE INDEX IF NOT EXISTS idx_competition_deadline_competition
+    ON competition_deadline (competition_id);
+
+-- 改期/时间调整记录：用于详情页“时间变更”和订阅者通知。
+CREATE TABLE IF NOT EXISTS deadline_change (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id INTEGER NOT NULL,
+    deadline_id    INTEGER,
+    kind           TEXT NOT NULL DEFAULT 'registration',
+    label          TEXT NOT NULL DEFAULT '',
+    change_type    TEXT NOT NULL DEFAULT 'updated',
+    old_start_at   TEXT,
+    new_start_at   TEXT,
+    old_due_at     TEXT,
+    new_due_at     TEXT,
+    reason         TEXT,
+    detected_at    TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE CASCADE,
+    FOREIGN KEY (deadline_id) REFERENCES competition_deadline (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_deadline_change_competition
+    ON deadline_change (competition_id, id DESC);
 
 -- 学生-赛事订阅关系；同一个用户对同一赛事只保留一条关系。
 CREATE TABLE IF NOT EXISTS subscribe (
@@ -145,3 +197,33 @@ CREATE TABLE IF NOT EXISTS crawl_item (
 
 CREATE INDEX IF NOT EXISTS idx_crawl_item_run
     ON crawl_item (run_id, id);
+
+-- 邮件 Outbox：与站内通知同事务入队，由管理员/CLI worker 异步投递，失败可重试。
+CREATE TABLE IF NOT EXISTS outbox (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id             INTEGER NOT NULL,
+    notification_id     INTEGER,
+    channel             TEXT NOT NULL DEFAULT 'email',
+    to_email            TEXT NOT NULL,
+    subject             TEXT NOT NULL,
+    body                TEXT NOT NULL,
+    link                TEXT,
+    dedupe_key          TEXT NOT NULL UNIQUE,
+    status              TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
+    attempts            INTEGER NOT NULL DEFAULT 0,
+    max_attempts        INTEGER NOT NULL DEFAULT 3,
+    next_attempt_at     TEXT,
+    last_error          TEXT,
+    provider            TEXT,
+    provider_message_id TEXT,
+    created_at          TEXT NOT NULL,
+    sent_at             TEXT,
+    FOREIGN KEY (user_id) REFERENCES "user" (id) ON DELETE CASCADE,
+    FOREIGN KEY (notification_id) REFERENCES notification (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_status
+    ON outbox (status, next_attempt_at, id);
+CREATE INDEX IF NOT EXISTS idx_outbox_user
+    ON outbox (user_id, id DESC);
