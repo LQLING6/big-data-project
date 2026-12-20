@@ -189,7 +189,7 @@ python evaluate_recommendations.py
 - **会话**：Cookie `HttpOnly` + `SameSite=Lax`，有效期默认 24 小时；`SESSION_COOKIE_SECURE` 在本地 HTTP 默认关闭，HTTPS 部署时改为 `true`。本地 `.env` 的 `SECRET_KEY` 已轮换为随机值，`.env.example` 仍是占位值。
 - **请求大小**：`MAX_CONTENT_LENGTH` 默认 1 MB，超限返回 413。
 
-> 以上是当前本地运行的安全基线。正式公网部署仍需关闭 `DEMO_MODE`、移除/修改默认账号、实现密码找回和邮箱验证、将限流迁移到 Redis/网关并正确配置代理 IP，以及处理抓取重定向/私网访问边界。已知残余风险见 [PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md)。
+> 以上是当前本地运行的安全基线。正式公网部署仍需关闭 `DEMO_MODE`、移除/修改默认账号、实现密码找回和邮箱验证，并将限流迁移到 Redis/网关、正确配置代理 IP。抓取器已实现逐跳重定向校验、域名/路径白名单和私网 IP 拦截，后续仍需补充响应内容类型限制，并将 172 的 HTTP 来源替换为可信 HTTPS 来源。已知残余风险见 [PROJECT_REVIEW.md](docs/PROJECT_REVIEW.md)。
 
 ## 爬虫配置与采集链路
 
@@ -222,6 +222,8 @@ python evaluate_recommendations.py
 4. **全国大学生比赛信息网（172 校园活动网），启用**：读取 7 个公开分类列表（默认每个栏目最多 2 页），按发布时间优先、过滤“喜报/攻略/汇总”等非通知内容；对候选条目读取公开详情页，补齐正文、官方链接、明确的报名入口和截止时间；刷新已有赛事时会重新读取详情。该站只提供 HTTP，HTTPS 证书校验失败；学习研究场景可启用，正式发布前应确认授权并优先使用可信 HTTPS 来源。
 5. **校园竞赛通知（本地示例来源，启用）**：读取 [`fixtures/campus_competitions.html`](fixtures/campus_competitions.html)，展示 `kind=fixture` 和通用 CSS 选择器解析，不依赖网络；入库时标记为示例数据（`is_demo=1`），不参与 AI 推荐池和新赛事摘要，也不进入自动抓取。
 6. **高校竞赛通知页（配置示例，未启用）**：展示如何配置一个真实高校列表页的 `selectors` 和 `detail_selectors`。启用前请先确认目标网站的 robots、条款和学校采集许可。
+
+来源类型、当前启用状态、协议和合规边界统一记录在 [docs/SOURCE_COMPLIANCE.md](docs/SOURCE_COMPLIANCE.md)；新增聚合来源应先补台账，再合并和启用。
 
 2026-12-19 实测（自动批次 #4，启用 3 个自动来源）：**竞赛通知网 8 条、大学生竞赛信息网 48 条、172 校园活动网 67 条**。其中 172 分类列表翻 2 页发现 122 个候选、过滤 7 条、检查 60 条，新增 22 条、更新 4 条；大学生竞赛信息网 API 翻 2 页拿到 48 条，新增 18 条（多为已截止历史赛事）、重复 30 条；竞赛通知网 8 条全部重复。自动批次共新增 40 条、更新 25 条、重复 72 条、错误 0 条；更新包含抓取前从已存详情正文补全的 21 条（截止 15、报名开始 9、主办方 7）。数据库共 134 条：外部 123 条（172 67、大学生竞赛信息网 48、竞赛通知网 8），示例 11 条（8 条种子示例 + 3 条本地示例）；已清理 6 条“报名指南/考试内容/征集通知”信息页，原始抓取记录仍保留。真实赛事中 22 条可报名/待确认、101 条已截止；缺报名/投稿截止 7 条、缺主办方 5 条；截止覆盖率 94%；报名入口 85 条直达、37 条官方页面、1 条仅通知原文、0 条无外链。AI 推荐池当前 17 条（5 条“无截止且发布超过 180 天”的疑似过期赛事已排除）；最新真实模型 5/5 推荐均来自外部（3 条 172、2 条竞赛通知网），Prompt 约 0.8 万字符，与本地规则 Top 5 重合 1 条（20%）。本次未启用我爱竞赛网；此前在临时库中验证过 52 来源结构。
 
@@ -441,7 +443,7 @@ python -m pytest -q
 
 测试不访问外部 AI 接口或外部站点；新来源测试使用合成 HTML/JSON，AI 单元测试使用 Mock 响应。真实来源抓取通过管理员后台手动验证，2026-12-19 自动批次 #4（3 个来源，新增 40、更新 25、重复 72）也已实际跑通；本地示例来源和接口测试作为可重复回归。
 
-本次交付在 Windows + Python 3.12 环境下实测：`63 passed`。如果本机装有与当前 Python 不兼容的第三方 pytest 插件（例如 Hydra），可用下面的命令只运行项目需要的测试：
+本次交付在 Windows + Python 3.12 环境下实测：`108 passed`。GitHub Actions 后端测试工作流已加入主线并执行 `python -m pytest -q`；依赖版本锁定和浏览器端到端测试在独立 PR 中准备，合并前不计入主线结果。如果本机装有与当前 Python 不兼容的第三方 pytest 插件（例如 Hydra），可用下面的命令只运行项目需要的测试：
 
 ```powershell
 $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = '1'
@@ -477,4 +479,4 @@ npm run css:build
 - 仍有 7 条真实赛事缺少可确认的报名/投稿截止时间、5 条缺少主办方，页面会显示“待确认/来源页面未注明”；这些来源没有给出可抽取的明确字段，不能靠猜测补齐。6 条报名指南/考试内容/征集通知信息页已从赛事库清理；未来抓取会通过信息页过滤规则跳过同类标题。
 - 页面上的日期和报名要求请始终以官方原文为准。
 
-更完整的代码审查、风险分级和优化路线图见 [`docs/PROJECT_REVIEW.md`](docs/PROJECT_REVIEW.md)，推荐质量评估见 [`docs/RECOMMENDATION_EVAL.md`](docs/RECOMMENDATION_EVAL.md)。
+更完整的代码审查和优化路线图见 [`docs/PROJECT_REVIEW.md`](docs/PROJECT_REVIEW.md)，推荐质量评估见 [`docs/RECOMMENDATION_EVAL.md`](docs/RECOMMENDATION_EVAL.md)，当前实现范围见 [`docs/IMPLEMENTATION_SCOPE.md`](docs/IMPLEMENTATION_SCOPE.md)，来源台账与合规边界见 [`docs/SOURCE_COMPLIANCE.md`](docs/SOURCE_COMPLIANCE.md)，C 部分实现说明见 [`docs/CPART.md`](docs/CPART.md)。
